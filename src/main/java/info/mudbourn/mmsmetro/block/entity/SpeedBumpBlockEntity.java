@@ -1,11 +1,11 @@
 package info.mudbourn.mmsmetro.block.entity;
 
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 // Holds a bump's editable direction, matched against the track's heading of travel so a bump only heralds stops on its own side of the track.
 public class SpeedBumpBlockEntity extends BlockEntity {
@@ -25,7 +25,7 @@ public class SpeedBumpBlockEntity extends BlockEntity {
 
     public void setDirection(String value) {
         this.direction = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getStationKey() {
@@ -34,19 +34,19 @@ public class SpeedBumpBlockEntity extends BlockEntity {
 
     public void setStationKey(String value) {
         this.stationKey = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     @Override
-    protected void readData(ReadView view) {
-        super.readData(view);
-        this.direction = view.getString("Direction", "");
-        this.stationKey = view.getString("StationKey", "");
+    protected void loadAdditional(ValueInput view) {
+        super.loadAdditional(view);
+        this.direction = view.getStringOr("Direction", "");
+        this.stationKey = view.getStringOr("StationKey", "");
     }
 
     @Override
-    protected void writeData(WriteView view) {
-        super.writeData(view);
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
         view.putString("Direction", this.direction);
         view.putString("StationKey", this.stationKey);
     }

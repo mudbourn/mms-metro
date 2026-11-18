@@ -11,19 +11,18 @@ import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.registry.ModEntities;
 import info.mudbourn.mmsmetro.registry.ModSounds;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -61,7 +60,7 @@ public final class Consist {
 
     private final MetroConfig config;
 
-    private ServerWorld world;
+    private ServerLevel world;
 
     private MetroState state;
 
@@ -144,7 +143,7 @@ public final class Consist {
     }
 
     // Binds the train to the world and state it runs in.
-    void attach(ServerWorld world, MetroState state) {
+    void attach(ServerLevel world, MetroState state) {
         this.world = world;
         this.state = state;
     }
@@ -180,8 +179,8 @@ public final class Consist {
 
     // Maps a DyeColor name to an opaque ARGB int, defaulting to white.
     private static int lineColorArgb(String name) {
-        DyeColor dye = DyeColor.byId(name, DyeColor.WHITE);
-        return 0xFF000000 | (dye.getEntityColor() & 0xFFFFFF);
+        DyeColor dye = DyeColor.byName(name, DyeColor.WHITE);
+        return 0xFF000000 | (dye.getTextureDiffuseColor() & 0xFFFFFF);
     }
 
     public UUID id() {
@@ -235,23 +234,23 @@ public final class Consist {
         return this.carCount * this.config.carSpacing;
     }
 
-    private Vec3d leadPos() {
+    private Vec3 leadPos() {
         return this.path.sample(this.headArc).pos();
     }
 
     // Squared distance from a point to the nearest car.
-    double nearestCarSq(Vec3d point) {
+    double nearestCarSq(Vec3 point) {
         double best = Double.MAX_VALUE;
         for (int i = 0; i < this.carCount; i++) {
-            best = Math.min(best, this.path.sample(carArc(i)).pos().squaredDistanceTo(point));
+            best = Math.min(best, this.path.sample(carArc(i)).pos().distanceToSqr(point));
         }
         return best;
     }
 
     // True when any car sits within a box of the given half-size around a point.
-    boolean anyCarWithin(Vec3d point, double clearance) {
+    boolean anyCarWithin(Vec3 point, double clearance) {
         for (int i = 0; i < this.carCount; i++) {
-            Vec3d pos = this.path.sample(carArc(i)).pos();
+            Vec3 pos = this.path.sample(carArc(i)).pos();
             if (Math.abs(pos.x - point.x) <= clearance
                 && Math.abs(pos.y - point.y) <= clearance
                 && Math.abs(pos.z - point.z) <= clearance) {
@@ -276,7 +275,7 @@ public final class Consist {
         return this.id.toString().substring(0, 8)
             + " line=" + (this.currentLine.isEmpty() ? "-" : this.currentLine)
             + " cars=" + liveViews() + "/" + this.carCount
-            + " at " + BlockPos.ofFloored(this.path.sample(this.headArc).pos()).toShortString()
+            + " at " + BlockPos.containing(this.path.sample(this.headArc).pos()).toShortString()
             + " " + this.phase.name().toLowerCase()
             + " arc=" + Math.round(this.headArc) + "/" + Math.round(this.path.length())
             + (this.lost ? " LOST (track removed under the train)" : "")
@@ -308,7 +307,7 @@ public final class Consist {
 
     // The block the lead car stands in.
     public BlockPos headBlock() {
-        return BlockPos.ofFloored(this.path.sample(this.headArc).pos());
+        return BlockPos.containing(this.path.sample(this.headArc).pos());
     }
 
     // Marks the train stopped because its track no longer exists.
@@ -433,7 +432,7 @@ public final class Consist {
     private double blockingTrainHoldArc() {
         double scanEnd = Math.min(this.path.length(), this.headArc + this.config.headway + this.config.carSpacing + this.config.maxSpeed);
         double reach = Math.max(0.0, scanEnd - this.headArc) + BLOCKER_REACH_MARGIN;
-        Vec3d head = leadPos();
+        Vec3 head = leadPos();
 
         double nearestBlockerArc = Double.POSITIVE_INFINITY;
         this.blocker = null;
@@ -442,15 +441,15 @@ public final class Consist {
                 continue;
             }
             double nearReach = reach + other.trainLength();
-            if (other.leadPos().squaredDistanceTo(head) > nearReach * nearReach) {
+            if (other.leadPos().distanceToSqr(head) > nearReach * nearReach) {
                 continue;
             }
             for (int i = 0; i < other.carCount; i++) {
-                Vec3d pos = other.path.sample(other.carArc(i)).pos();
-                if (pos.squaredDistanceTo(head) > reach * reach) {
+                Vec3 pos = other.path.sample(other.carArc(i)).pos();
+                if (pos.distanceToSqr(head) > reach * reach) {
                     continue;
                 }
-                for (double arc : this.path.arcsOnTrack(BlockPos.ofFloored(pos))) {
+                for (double arc : this.path.arcsOnTrack(BlockPos.containing(pos))) {
                     if (arc > this.headArc + 0.5 && arc <= scanEnd && arc < nearestBlockerArc) {
                         nearestBlockerArc = arc;
                         this.blocker = other;
@@ -509,11 +508,11 @@ public final class Consist {
         if (this.isDwelling() != other.isDwelling()) {
             return this.isDwelling();
         }
-        Vec3d target = junction.station() != null
-            ? Vec3d.ofCenter(junction.station())
-            : Vec3d.ofCenter(junction.rail());
-        double myDist = leadPos().squaredDistanceTo(target);
-        double otherDist = other.leadPos().squaredDistanceTo(target);
+        Vec3 target = junction.station() != null
+            ? Vec3.atCenterOf(junction.station())
+            : Vec3.atCenterOf(junction.rail());
+        double myDist = leadPos().distanceToSqr(target);
+        double otherDist = other.leadPos().distanceToSqr(target);
         if (Math.abs(myDist - otherDist) < 1.0e-3) {
             return this.id.compareTo(other.id) < 0;
         }
@@ -590,7 +589,7 @@ public final class Consist {
 
         this.heldAtPlatform = false;
         if (this.reverseAfterDwell && nextStation() != null) {
-            this.state.terminus(nextStation().pos()).depart(this.id, this.world.getTime());
+            this.state.terminus(nextStation().pos()).depart(this.id, this.world.getGameTime());
         }
         playFromLead(ModSounds.DEPARTURE, 1.0f);
         applyDepartureDirection(nextStation());
@@ -604,7 +603,7 @@ public final class Consist {
         if (here == null || trainInbound(here)) {
             return false;
         }
-        long wait = this.state.terminus(here.pos()).waitTicks(this.world.getTime(), trainsOnLine());
+        long wait = this.state.terminus(here.pos()).waitTicks(this.world.getGameTime(), trainsOnLine());
         if (wait <= 0L) {
             return false;
         }
@@ -654,8 +653,8 @@ public final class Consist {
         if (lead == null || lead.isRemoved()) {
             return;
         }
-        this.world.playSoundFromEntity(null, lead, SoundEvents.ENTITY_MINECART_RIDING,
-            SoundCategory.NEUTRAL, volume, pitch);
+        this.world.playSound(null, lead, SoundEvents.MINECART_RIDING,
+            SoundSource.NEUTRAL, volume, pitch);
     }
 
     // Arc of one car, trailing the head and wrapping behind the loop seam once the train has committed to the ring.
@@ -699,8 +698,8 @@ public final class Consist {
                 car = null;
                 this.views[i] = null;
             }
-            boolean active = this.world.isChunkLoaded(ChunkPos.toLong(BlockPos.ofFloored(point.pos())));
-            if (!active && (car == null || !car.hasPlayerRider())) {
+            boolean active = this.world.areEntitiesLoaded(ChunkPos.pack(BlockPos.containing(point.pos())));
+            if (!active && (car == null || !car.hasExactlyOnePlayerPassenger())) {
                 if (car != null) {
                     despawn(car);
                     this.views[i] = null;
@@ -714,9 +713,9 @@ public final class Consist {
                 }
                 this.views[i] = car;
             }
-            car.setPosition(point.pos().x, point.pos().y, point.pos().z);
-            car.setYaw(point.yaw());
-            car.setPitch(point.pitch());
+            car.setPos(point.pos().x, point.pos().y, point.pos().z);
+            car.setYRot(point.yaw());
+            car.setXRot(point.pitch());
             car.setPathYaw(point.yaw());
             car.setPathPitch(point.pitch());
             car.setTrackedPos(point.pos().x, point.pos().y, point.pos().z);
@@ -725,8 +724,8 @@ public final class Consist {
             car.setHudInfo(this.currentLine, this.currentDirection, nextName, waiting, this.currentLineColor, arriving);
             car.setHudAnnouncement(this.announcement);
             car.setHudStall(stall);
-            for (Entity passenger : car.getPassengerList()) {
-                car.updatePassengerPosition(passenger);
+            for (Entity passenger : car.getPassengers()) {
+                car.positionRider(passenger);
             }
         }
     }
@@ -734,7 +733,7 @@ public final class Consist {
     // Adds the chunk of every car to the set.
     void collectCarChunks(it.unimi.dsi.fastutil.longs.LongSet out) {
         for (int i = 0; i < this.carCount; i++) {
-            out.add(new net.minecraft.util.math.ChunkPos(BlockPos.ofFloored(this.path.sample(carArc(i)).pos())).toLong());
+            out.add(ChunkPos.pack(BlockPos.containing(this.path.sample(carArc(i)).pos())));
         }
     }
 
@@ -745,14 +744,14 @@ public final class Consist {
         car.setConsistId(this.id);
         car.setCarIndex(index);
         car.setCarCount(this.carCount);
-        car.setPosition(point.pos().x, point.pos().y, point.pos().z);
-        car.setYaw(point.yaw());
-        car.setPitch(point.pitch());
+        car.setPos(point.pos().x, point.pos().y, point.pos().z);
+        car.setYRot(point.yaw());
+        car.setXRot(point.pitch());
         car.setPathYaw(point.yaw());
         car.setPathPitch(point.pitch());
         car.setTrackedPos(point.pos().x, point.pos().y, point.pos().z);
         car.setArcLength((float) arc);
-        return this.world.spawnEntity(car) ? car : null;
+        return this.world.addFreshEntity(car) ? car : null;
     }
 
     // Removes a view, leaving any non-player rider standing where it is.
@@ -762,8 +761,8 @@ public final class Consist {
     }
 
     private static void dismountMobs(MetroCarEntity car) {
-        for (Entity passenger : new ArrayList<>(car.getPassengerList())) {
-            if (!(passenger instanceof PlayerEntity)) {
+        for (Entity passenger : new ArrayList<>(car.getPassengers())) {
+            if (!(passenger instanceof Player)) {
                 passenger.stopRiding();
             }
         }
@@ -780,11 +779,11 @@ public final class Consist {
     }
 
     // True when every car sits in a chunk within the given chunk distance of a position.
-    boolean allCarsWithinChunks(Vec3d point, int chunks) {
-        int px = BlockPos.ofFloored(point).getX() >> 4;
-        int pz = BlockPos.ofFloored(point).getZ() >> 4;
+    boolean allCarsWithinChunks(Vec3 point, int chunks) {
+        int px = BlockPos.containing(point).getX() >> 4;
+        int pz = BlockPos.containing(point).getZ() >> 4;
         for (int i = 0; i < this.carCount; i++) {
-            BlockPos car = BlockPos.ofFloored(this.path.sample(carArc(i)).pos());
+            BlockPos car = BlockPos.containing(this.path.sample(carArc(i)).pos());
             if (Math.max(Math.abs((car.getX() >> 4) - px), Math.abs((car.getZ() >> 4) - pz)) > chunks) {
                 return false;
             }
@@ -802,8 +801,8 @@ public final class Consist {
         if (this.redrawIn <= 0 || --this.redrawIn > 0) {
             return;
         }
-        for (PlayerEntity player : this.world.getPlayers()) {
-            if (anyCarWithinChunks(player.getEntityPos(), chunks)) {
+        for (Player player : this.world.players()) {
+            if (anyCarWithinChunks(player.position(), chunks)) {
                 redraw();
                 return;
             }
@@ -811,11 +810,11 @@ public final class Consist {
     }
 
     // True when any car sits in a chunk within the given chunk distance of a position.
-    boolean anyCarWithinChunks(Vec3d point, int chunks) {
-        int px = BlockPos.ofFloored(point).getX() >> 4;
-        int pz = BlockPos.ofFloored(point).getZ() >> 4;
+    boolean anyCarWithinChunks(Vec3 point, int chunks) {
+        int px = BlockPos.containing(point).getX() >> 4;
+        int pz = BlockPos.containing(point).getZ() >> 4;
         for (int i = 0; i < this.carCount; i++) {
-            BlockPos car = BlockPos.ofFloored(this.path.sample(carArc(i)).pos());
+            BlockPos car = BlockPos.containing(this.path.sample(carArc(i)).pos());
             if (Math.max(Math.abs((car.getX() >> 4) - px), Math.abs((car.getZ() >> 4) - pz)) <= chunks) {
                 return true;
             }
@@ -827,7 +826,7 @@ public final class Consist {
     void redraw() {
         for (int i = 0; i < this.views.length; i++) {
             MetroCarEntity car = this.views[i];
-            if (car != null && !car.hasPlayerRider()) {
+            if (car != null && !car.hasExactlyOnePlayerPassenger()) {
                 despawn(car);
                 this.views[i] = null;
             }
@@ -1130,25 +1129,25 @@ public final class Consist {
     }
 
     private void playFromLead(SoundEvent sound, float volume) {
-        Vec3d pos = leadPos();
-        if (!this.world.isPosLoaded(BlockPos.ofFloored(pos))) {
+        Vec3 pos = leadPos();
+        if (!this.world.isLoaded(BlockPos.containing(pos))) {
             return;
         }
-        this.world.playSound(null, pos.x, pos.y, pos.z, sound, SoundCategory.NEUTRAL, volume, 1.0f);
+        this.world.playSound(null, pos.x, pos.y, pos.z, sound, SoundSource.NEUTRAL, volume, 1.0f);
         redrawIfUnseen();
     }
 
     // Redraws the train when a player is not tracking a live car that sits within both the simulation and tracking distance of them.
     private void redrawIfUnseen() {
-        int chunks = Math.min(this.world.getServer().getPlayerManager().getSimulationDistance(), TRACKING_CHUNKS);
-        for (ServerPlayerEntity player : this.world.getPlayers()) {
-            ChunkPos at = player.getChunkPos();
+        int chunks = Math.min(this.world.getServer().getPlayerList().getSimulationDistance(), TRACKING_CHUNKS);
+        for (ServerPlayer player : this.world.players()) {
+            ChunkPos at = player.chunkPosition();
             for (MetroCarEntity car : this.views) {
                 if (car == null || car.isRemoved()) {
                     continue;
                 }
-                ChunkPos carAt = car.getChunkPos();
-                boolean near = Math.max(Math.abs(carAt.x - at.x), Math.abs(carAt.z - at.z)) <= chunks;
+                ChunkPos carAt = car.chunkPosition();
+                boolean near = Math.max(Math.abs(carAt.x() - at.x()), Math.abs(carAt.z() - at.z())) <= chunks;
                 if (near && !PlayerLookup.tracking(car).contains(player)) {
                     redraw();
                     return;
@@ -1158,8 +1157,8 @@ public final class Consist {
     }
 
     // Serializes the train's motion and display state.
-    NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putString("Id", this.id.toString());
         nbt.put("Path", this.path.key().toNbt());
         nbt.putInt("Cars", this.carCount);
@@ -1187,28 +1186,28 @@ public final class Consist {
     }
 
     // Rebuilds a train from saved data on its baked path.
-    static Consist fromNbt(NbtCompound nbt, UUID id, MetroConfig config, RailPath path) {
-        Consist consist = new Consist(id, config, path, nbt.getDouble("HeadArc", 0.0), nbt.getInt("Cars", 1));
-        consist.lost = nbt.getBoolean("Lost", false);
-        consist.speed = nbt.getDouble("Speed", 0.0);
-        int phase = nbt.getInt("Phase", 0);
+    static Consist fromNbt(CompoundTag nbt, UUID id, MetroConfig config, RailPath path) {
+        Consist consist = new Consist(id, config, path, nbt.getDoubleOr("HeadArc", 0.0), nbt.getIntOr("Cars", 1));
+        consist.lost = nbt.getBooleanOr("Lost", false);
+        consist.speed = nbt.getDoubleOr("Speed", 0.0);
+        int phase = nbt.getIntOr("Phase", 0);
         consist.phase = phase >= 0 && phase < Phase.values().length ? Phase.values()[phase] : Phase.RUNNING;
-        consist.dwellTimer = nbt.getInt("DwellTimer", 0);
-        consist.currentDwellTicks = nbt.getInt("DwellTicks", 0);
-        consist.nextStationIndex = nbt.getInt("NextStation", 0);
-        consist.firedThroughArc = nbt.getDouble("FiredThrough", consist.headArc);
-        consist.reverseAfterDwell = nbt.getBoolean("ReverseAfterDwell", false);
-        consist.approachBraking = nbt.getBoolean("ApproachBraking", false);
-        consist.easeStartArc = nbt.getDouble("EaseStartArc", 0.0);
-        consist.easeStartSpeed = nbt.getDouble("EaseStartSpeed", 0.0);
-        consist.ringCommitted = nbt.getBoolean("RingCommitted", false);
-        consist.departing = nbt.getBoolean("Departing", false);
-        consist.departTimer = nbt.getInt("DepartTimer", 0);
-        consist.bufferHold = nbt.getInt("BufferHold", 0);
-        consist.currentLine = nbt.getString("Line", "");
-        consist.currentDirection = nbt.getString("Direction", "");
-        consist.currentLineColor = nbt.getInt("LineColor", 0xFFF5A623);
-        consist.announcement = nbt.getString("Announcement", "");
+        consist.dwellTimer = nbt.getIntOr("DwellTimer", 0);
+        consist.currentDwellTicks = nbt.getIntOr("DwellTicks", 0);
+        consist.nextStationIndex = nbt.getIntOr("NextStation", 0);
+        consist.firedThroughArc = nbt.getDoubleOr("FiredThrough", consist.headArc);
+        consist.reverseAfterDwell = nbt.getBooleanOr("ReverseAfterDwell", false);
+        consist.approachBraking = nbt.getBooleanOr("ApproachBraking", false);
+        consist.easeStartArc = nbt.getDoubleOr("EaseStartArc", 0.0);
+        consist.easeStartSpeed = nbt.getDoubleOr("EaseStartSpeed", 0.0);
+        consist.ringCommitted = nbt.getBooleanOr("RingCommitted", false);
+        consist.departing = nbt.getBooleanOr("Departing", false);
+        consist.departTimer = nbt.getIntOr("DepartTimer", 0);
+        consist.bufferHold = nbt.getIntOr("BufferHold", 0);
+        consist.currentLine = nbt.getStringOr("Line", "");
+        consist.currentDirection = nbt.getStringOr("Direction", "");
+        consist.currentLineColor = nbt.getIntOr("LineColor", 0xFFF5A623);
+        consist.announcement = nbt.getStringOr("Announcement", "");
         return consist;
     }
 }

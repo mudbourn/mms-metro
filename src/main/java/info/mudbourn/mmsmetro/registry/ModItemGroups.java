@@ -1,32 +1,32 @@
 package info.mudbourn.mmsmetro.registry;
 
 import info.mudbourn.mmsmetro.MmsMetro;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
 
 // A single creative tab that holds every mms-metro item and block.
 public final class ModItemGroups {
 
-    public static ItemGroup METRO;
+    public static CreativeModeTab METRO;
 
     public static void register() {
-        Identifier id = Identifier.of(MmsMetro.MOD_ID, "metro");
-        RegistryKey<ItemGroup> key = RegistryKey.of(Registries.ITEM_GROUP.getKey(), id);
+        Identifier id = Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "metro");
+        ResourceKey<CreativeModeTab> key = ResourceKey.create(BuiltInRegistries.CREATIVE_MODE_TAB.key(), id);
 
-        METRO = Registry.register(Registries.ITEM_GROUP, key, ItemGroup.create(ItemGroup.Row.TOP, 0)
-            .displayName(Text.translatable("itemGroup.mms_metro.metro"))
+        METRO = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, key, CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0)
+            .title(Component.translatable("itemGroup.mms_metro.metro"))
             .icon(() -> new ItemStack(ModItems.METRO_SPAWNER))
-            .entries((context, entries) -> {
-                entries.add(ModItems.METRO_SPAWNER);
-                entries.add(ModBlocks.STATION);
-                entries.add(ModBlocks.SPEAKER);
-                entries.add(ModBlocks.SPEED_BUMP);
-                entries.add(ModBlocks.JUNCTION);
+            .displayItems((context, entries) -> {
+                entries.accept(ModItems.METRO_SPAWNER);
+                entries.accept(ModBlocks.STATION);
+                entries.accept(ModBlocks.SPEAKER);
+                entries.accept(ModBlocks.SPEED_BUMP);
+                entries.accept(ModBlocks.JUNCTION);
             })
             .build());
     }

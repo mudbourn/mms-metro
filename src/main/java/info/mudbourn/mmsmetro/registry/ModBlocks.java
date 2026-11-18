@@ -5,17 +5,16 @@ import info.mudbourn.mmsmetro.block.JunctionBlock;
 import info.mudbourn.mmsmetro.block.SpeakerBlock;
 import info.mudbourn.mmsmetro.block.SpeedBumpBlock;
 import info.mudbourn.mmsmetro.block.StationBlock;
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.Blocks;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.util.Identifier;
-
 import java.util.function.Function;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 
 // Registers the mod's blocks and their matching block items.
 public final class ModBlocks {
@@ -30,31 +29,31 @@ public final class ModBlocks {
 
     public static void register() {
         STATION = register("station_block", StationBlock::new,
-            operatorGear(AbstractBlock.Settings.copy(Blocks.IRON_BLOCK)));
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
         SPEAKER = register("speaker_block", SpeakerBlock::new,
-            operatorGear(AbstractBlock.Settings.copy(Blocks.NOTE_BLOCK)));
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK)));
         SPEED_BUMP = register("speed_bump", SpeedBumpBlock::new,
-            operatorGear(AbstractBlock.Settings.copy(Blocks.SMOOTH_STONE)));
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)));
         JUNCTION = register("junction_block", JunctionBlock::new,
-            operatorGear(AbstractBlock.Settings.copy(Blocks.SMOOTH_STONE)));
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)));
     }
 
     // Command-block-style strength: unbreakable and blast-proof for anyone in survival, still removable in creative.
-    private static AbstractBlock.Settings operatorGear(AbstractBlock.Settings settings) {
+    private static BlockBehaviour.Properties operatorGear(BlockBehaviour.Properties settings) {
         return settings.strength(-1.0F, 3600000.0F);
     }
 
-    private static Block register(String name, Function<AbstractBlock.Settings, Block> factory,
-                                  AbstractBlock.Settings settings) {
-        Identifier id = Identifier.of(MmsMetro.MOD_ID, name);
+    private static Block register(String name, Function<BlockBehaviour.Properties, Block> factory,
+                                  BlockBehaviour.Properties settings) {
+        Identifier id = Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, name);
 
-        RegistryKey<Block> blockKey = RegistryKey.of(Registries.BLOCK.getKey(), id);
-        Block block = factory.apply(settings.registryKey(blockKey));
-        Registry.register(Registries.BLOCK, id, block);
+        ResourceKey<Block> blockKey = ResourceKey.create(BuiltInRegistries.BLOCK.key(), id);
+        Block block = factory.apply(settings.setId(blockKey));
+        Registry.register(BuiltInRegistries.BLOCK, id, block);
 
-        RegistryKey<Item> itemKey = RegistryKey.of(Registries.ITEM.getKey(), id);
-        Item.Settings itemSettings = new Item.Settings().registryKey(itemKey).useBlockPrefixedTranslationKey();
-        Registry.register(Registries.ITEM, id, new BlockItem(block, itemSettings));
+        ResourceKey<Item> itemKey = ResourceKey.create(BuiltInRegistries.ITEM.key(), id);
+        Item.Properties itemSettings = new Item.Properties().setId(itemKey).useBlockDescriptionPrefix();
+        Registry.register(BuiltInRegistries.ITEM, id, new BlockItem(block, itemSettings));
 
         return block;
     }

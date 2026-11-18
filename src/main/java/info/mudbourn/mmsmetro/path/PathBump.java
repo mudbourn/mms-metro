@@ -1,7 +1,7 @@
 package info.mudbourn.mmsmetro.path;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 
 // A trackside announcement trigger resolved onto the path, carrying the upcoming station's details and its speaker position (null when none).
 public record PathBump(
@@ -14,8 +14,8 @@ public record PathBump(
     boolean terminal,
     BlockPos speaker) {
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putDouble("Arc", this.arc);
         nbt.putLong("Station", this.stationPos.asLong());
         nbt.putString("Name", this.stationName);
@@ -29,16 +29,16 @@ public record PathBump(
         return nbt;
     }
 
-    public static PathBump fromNbt(NbtCompound nbt) {
+    public static PathBump fromNbt(CompoundTag nbt) {
         return new PathBump(
-            nbt.getDouble("Arc", 0.0),
-            BlockPos.fromLong(nbt.getLong("Station", 0L)),
-            nbt.getString("Name", ""),
-            nbt.getString("Exit", ""),
-            nbt.getBoolean("Hub", false),
-            nbt.getString("Transfer", ""),
-            nbt.getBoolean("Terminal", false),
-            nbt.getLong("Speaker").map(BlockPos::fromLong).orElse(null)
+            nbt.getDoubleOr("Arc", 0.0),
+            BlockPos.of(nbt.getLongOr("Station", 0L)),
+            nbt.getStringOr("Name", ""),
+            nbt.getStringOr("Exit", ""),
+            nbt.getBooleanOr("Hub", false),
+            nbt.getStringOr("Transfer", ""),
+            nbt.getBooleanOr("Terminal", false),
+            nbt.getLong("Speaker").map(BlockPos::of).orElse(null)
         );
     }
 }

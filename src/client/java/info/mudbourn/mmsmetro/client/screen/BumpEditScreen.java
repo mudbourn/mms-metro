@@ -2,12 +2,11 @@ package info.mudbourn.mmsmetro.client.screen;
 
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.CyclingButtonWidget;
-import net.minecraft.client.gui.widget.TextWidget;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -25,7 +24,7 @@ public class BumpEditScreen extends Screen {
     private String stationKey;
 
     public BumpEditScreen(MetroNetworking.OpenBumpScreen data) {
-        super(Text.literal("Edit Speed Bump"));
+        super(Component.literal("Edit Speed Bump"));
         this.data = data;
         this.stationKey = data.stationKey();
     }
@@ -35,34 +34,34 @@ public class BumpEditScreen extends Screen {
         int cx = this.width / 2;
         int top = this.height / 2 - 20;
 
-        int titleWidth = this.textRenderer.getWidth(this.title);
-        this.addDrawableChild(new TextWidget((this.width - titleWidth) / 2, top - 34, titleWidth, 9,
-            this.title, this.textRenderer));
-        this.addDrawableChild(new TextWidget(cx - FIELD_WIDTH / 2, top - 10, FIELD_WIDTH, 9,
-            Text.literal("Direction"), this.textRenderer));
+        int titleWidth = this.font.width(this.title);
+        this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 34, titleWidth, 9,
+            this.title, this.font));
+        this.addRenderableWidget(new StringWidget(cx - FIELD_WIDTH / 2, top - 10, FIELD_WIDTH, 9,
+            Component.literal("Direction"), this.font));
 
         this.direction = this.data.direction();
-        this.addDrawableChild(CyclingButtonWidget.builder((String d) -> Text.literal(d.isEmpty() ? "Any" : d), this.direction)
-            .values(directionOptions(this.direction))
-            .omitKeyText()
-            .build(cx - FIELD_WIDTH / 2, top, FIELD_WIDTH, FIELD_HEIGHT, Text.literal("Direction"),
+        this.addRenderableWidget(CycleButton.builder((String d) -> Component.literal(d.isEmpty() ? "Any" : d), this.direction)
+            .withValues(directionOptions(this.direction))
+            .displayOnlyValue()
+            .create(cx - FIELD_WIDTH / 2, top, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Direction"),
                 (button, value) -> this.direction = value));
 
         // Exact station tether: overrides direction matching, picked from the stops reachable from this bump.
-        this.addDrawableChild(new TextWidget(cx - FIELD_WIDTH / 2, top + 26, FIELD_WIDTH, 9,
-            Text.literal("Station tether"), this.textRenderer));
+        this.addRenderableWidget(new StringWidget(cx - FIELD_WIDTH / 2, top + 26, FIELD_WIDTH, 9,
+            Component.literal("Station tether"), this.font));
         List<String> options = buildOptions();
         String initial = this.stationKey.isEmpty() ? NONE : this.stationKey;
-        this.addDrawableChild(CyclingButtonWidget.builder((String s) -> Text.literal(s), initial)
-            .values(options)
-            .omitKeyText()
-            .build(cx - FIELD_WIDTH / 2, top + 36, FIELD_WIDTH, FIELD_HEIGHT, Text.literal("Station tether"),
+        this.addRenderableWidget(CycleButton.builder((String s) -> Component.literal(s), initial)
+            .withValues(options)
+            .displayOnlyValue()
+            .create(cx - FIELD_WIDTH / 2, top + 36, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Station tether"),
                 (button, value) -> this.stationKey = value.equals(NONE) ? "" : value));
 
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> save())
-            .dimensions(cx - FIELD_WIDTH / 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), b -> this.close())
-            .dimensions(cx + 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
+            .bounds(cx - FIELD_WIDTH / 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
+            .bounds(cx + 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
     }
 
     // The dropdown values: "(none)" first, then the reachable stops' keys, and the stored key when it is not among them so an unloaded target is not lost.
@@ -101,11 +100,11 @@ public class BumpEditScreen extends Screen {
     private void save() {
         ClientPlayNetworking.send(new MetroNetworking.BumpEdit(this.data.pos(),
             this.direction, this.stationKey));
-        this.close();
+        this.onClose();
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

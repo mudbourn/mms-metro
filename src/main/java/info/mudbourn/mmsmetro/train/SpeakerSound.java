@@ -1,21 +1,20 @@
 package info.mudbourn.mmsmetro.train;
 
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 // Plays a speaker jingle to the players in reach of a loaded speaker block.
 final class SpeakerSound {
@@ -27,14 +26,14 @@ final class SpeakerSound {
     }
 
     // Sends the jingle only to players whose head the sound reaches through open blocks.
-    static void play(ServerWorld world, BlockPos speaker, SoundEvent sound) {
-        if (speaker == null || !world.isPosLoaded(speaker)) {
+    static void play(ServerLevel world, BlockPos speaker, SoundEvent sound) {
+        if (speaker == null || !world.isLoaded(speaker)) {
             return;
         }
-        Vec3d source = Vec3d.ofCenter(speaker);
-        List<ServerPlayerEntity> listeners = new ArrayList<>();
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            if (player.squaredDistanceTo(source) <= (double) RANGE * RANGE) {
+        Vec3 source = Vec3.atCenterOf(speaker);
+        List<ServerPlayer> listeners = new ArrayList<>();
+        for (ServerPlayer player : world.players()) {
+            if (player.distanceToSqr(source) <= (double) RANGE * RANGE) {
                 listeners.add(player);
             }
         }
@@ -42,19 +41,19 @@ final class SpeakerSound {
             return;
         }
         Set<BlockPos> ears = new HashSet<>();
-        for (ServerPlayerEntity player : listeners) {
-            ears.add(BlockPos.ofFloored(player.getEyePos()));
+        for (ServerPlayer player : listeners) {
+            ears.add(BlockPos.containing(player.getEyePosition()));
         }
         Set<BlockPos> heard = reach(world, speaker, ears);
-        RegistryEntry<SoundEvent> entry = RegistryEntry.of(sound);
+        Holder<SoundEvent> entry = Holder.direct(sound);
         long seed = world.getRandom().nextLong();
-        for (ServerPlayerEntity player : listeners) {
-            if (!heard.contains(BlockPos.ofFloored(player.getEyePos()))) {
+        for (ServerPlayer player : listeners) {
+            if (!heard.contains(BlockPos.containing(player.getEyePosition()))) {
                 continue;
             }
-            player.networkHandler.sendPacket(new PlaySoundS2CPacket(
+            player.connection.send(new ClientboundSoundPacket(
                 entry,
-                SoundCategory.NEUTRAL,
+                SoundSource.NEUTRAL,
                 source.x,
                 source.y,
                 source.z,
@@ -66,7 +65,7 @@ final class SpeakerSound {
     }
 
     // The ears among the given blocks that the sound spreads into through blocks that are not full solid cubes.
-    private static Set<BlockPos> reach(ServerWorld world, BlockPos speaker, Set<BlockPos> ears) {
+    private static Set<BlockPos> reach(ServerLevel world, BlockPos speaker, Set<BlockPos> ears) {
         Set<BlockPos> seen = new HashSet<>();
         seen.add(speaker);
         Set<BlockPos> reached = new HashSet<>();
@@ -78,15 +77,15 @@ final class SpeakerSound {
             List<BlockPos> next = new ArrayList<>();
             for (BlockPos pos : frontier) {
                 for (Direction dir : Direction.values()) {
-                    BlockPos neighbor = pos.offset(dir);
-                    if (!world.isPosLoaded(neighbor) || !seen.add(neighbor)) {
+                    BlockPos neighbor = pos.relative(dir);
+                    if (!world.isLoaded(neighbor) || !seen.add(neighbor)) {
                         continue;
                     }
                     if (ears.contains(neighbor)) {
                         reached.add(neighbor);
                     }
                     BlockState state = world.getBlockState(neighbor);
-                    if (!Block.isShapeFullCube(state.getCollisionShape(world, neighbor))) {
+                    if (!Block.isShapeFullBlock(state.getCollisionShape(world, neighbor))) {
                         next.add(neighbor);
                     }
                 }

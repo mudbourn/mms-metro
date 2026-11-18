@@ -14,22 +14,21 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.block.AbstractRailBlock;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -51,13 +50,13 @@ public final class ConsistManager {
     private static final double TELEPORT_DISTANCE = 16.0;
 
     // Where each player was last tick, to spot teleports.
-    private record Sighting(ServerWorld world, Vec3d pos) {
+    private record Sighting(ServerLevel world, Vec3 pos) {
     }
 
     private static final Map<UUID, Sighting> LAST_SEEN = new HashMap<>();
 
     public static void init() {
-        ServerTickEvents.END_WORLD_TICK.register(ConsistManager::tickWorld);
+        ServerTickEvents.END_LEVEL_TICK.register(ConsistManager::tickWorld);
         ServerTickEvents.END_SERVER_TICK.register(ConsistManager::watchTeleports);
         AttackEntityCallback.EVENT.register(ConsistManager::onAttack);
         ServerEntityEvents.ENTITY_LOAD.register(LegacyCars::onLoad);
@@ -71,31 +70,31 @@ public final class ConsistManager {
     }
 
     // Left-clicking a car with the spawner removes its whole train, swing cancelled.
-    private static ActionResult onAttack(PlayerEntity player, World world, Hand hand,
+    private static InteractionResult onAttack(Player player, Level world, InteractionHand hand,
                                          Entity entity, EntityHitResult hit) {
         if (!(entity instanceof MetroCarEntity car)
-            || !(player.getStackInHand(hand).getItem() instanceof MetroSpawnerItem)) {
-            return ActionResult.PASS;
+            || !(player.getItemInHand(hand).getItem() instanceof MetroSpawnerItem)) {
+            return InteractionResult.PASS;
         }
 
-        if (world instanceof ServerWorld serverWorld) {
+        if (world instanceof ServerLevel serverWorld) {
             boolean removed = MetroState.of(serverWorld).removeTrain(car.getConsistId());
             car.discard();
-            player.sendMessage(Text.literal(removed ? "Removed the train." : "Removed the car."), true);
+            player.sendOverlayMessage(Component.literal(removed ? "Removed the train." : "Removed the car."));
         }
-        return ActionResult.SUCCESS;
+        return InteractionResult.SUCCESS;
     }
 
     // The saved trains of a world.
-    public static Collection<Consist> trains(ServerWorld world) {
+    public static Collection<Consist> trains(ServerLevel world) {
         return MetroState.of(world).trains();
     }
 
-    public static Consist spawn(ServerWorld world, BlockPos rail, Direction facing, int cars, MetroConfig config) {
+    public static Consist spawn(ServerLevel world, BlockPos rail, Direction facing, int cars, MetroConfig config) {
         MetroState state = MetroState.of(world);
-        RailPath path = state.pathFor(new PathKey(rail.toImmutable(), facing));
+        RailPath path = state.pathFor(new PathKey(rail.immutable(), facing));
         if (path == null) {
-            path = state.pathFor(new PathKey(rail.toImmutable(), facing.getOpposite()));
+            path = state.pathFor(new PathKey(rail.immutable(), facing.getOpposite()));
         }
         if (path == null) {
             return null;
@@ -118,8 +117,8 @@ public final class ConsistManager {
     }
 
     // Circulates a line by seeding trains evenly over the stops from each terminal, every other stop when trains is 0, reporting to the source; returns the trains placed, or -1 when it refused after reporting why.
-    public static int circulate(ServerCommandSource source, String lineId, int trains, int cars, MetroConfig config) {
-        ServerWorld world = source.getWorld();
+    public static int circulate(CommandSourceStack source, String lineId, int trains, int cars, MetroConfig config) {
+        ServerLevel world = source.getLevel();
         List<BlockPos> stations = StationIndex.stationsOnLine(world, lineId);
         if (stations.isEmpty()) {
             return 0;
@@ -132,7 +131,7 @@ public final class ConsistManager {
             }
         }
         if (terminalNames.size() > 2) {
-            source.sendError(Text.literal("Line '" + lineId + "' has " + terminalNames.size()
+            source.sendFailure(Component.literal("Line '" + lineId + "' has " + terminalNames.size()
                 + " terminal stations (" + String.join(", ", terminalNames) + "); a line can have at most two. Not circulating."));
             return -1;
         }
@@ -158,13 +157,13 @@ public final class ConsistManager {
         int wanted = trains > 0 ? trains : (spots + Circulation.SPACING_STOPS - 1) / Circulation.SPACING_STOPS;
         int spawned = Circulation.seed(state, launchers, wanted, cars, config);
         String name = lineName;
-        source.sendFeedback(() -> Text.literal("Circulating " + name + ": " + spawned + " trains placed over "
+        source.sendSuccess(() -> Component.literal("Circulating " + name + ": " + spawned + " trains placed over "
             + spots + " stops (" + launchers.size() + " terminals)."), false);
         return spawned;
     }
 
     // The line's stations marked terminus, or its two farthest-apart stations when none is marked.
-    private static List<BlockPos> terminalStations(ServerWorld world, List<BlockPos> stations) {
+    private static List<BlockPos> terminalStations(ServerLevel world, List<BlockPos> stations) {
         List<BlockPos> marked = new ArrayList<>();
         for (BlockPos pos : stations) {
             if (world.getBlockEntity(pos) instanceof StationBlockEntity station && station.isTerminus()) {
@@ -179,7 +178,7 @@ public final class ConsistManager {
     }
 
     // A terminal's launcher: the path toward its Next Station and the seed arcs from the terminal.
-    private static Circulation.Launcher launcherAt(MetroState state, ServerWorld world, BlockPos terminal,
+    private static Circulation.Launcher launcherAt(MetroState state, ServerLevel world, BlockPos terminal,
             StationBlockEntity station, int cars, MetroConfig config) {
         BlockPos rail = railNearStation(world, terminal);
         if (rail == null) {
@@ -228,7 +227,7 @@ public final class ConsistManager {
     }
 
     // The rail serving a station block, searched in the small neighborhood the path walker binds stations within.
-    private static BlockPos railNearStation(ServerWorld world, BlockPos station) {
+    private static BlockPos railNearStation(ServerLevel world, BlockPos station) {
         for (int dy = 0; dy >= -2; dy--) {
             BlockPos rail = scanRailLayer(world, station, dy);
             if (rail != null) {
@@ -244,11 +243,11 @@ public final class ConsistManager {
         return null;
     }
 
-    private static BlockPos scanRailLayer(ServerWorld world, BlockPos station, int dy) {
+    private static BlockPos scanRailLayer(ServerLevel world, BlockPos station, int dy) {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                BlockPos candidate = station.add(dx, dy, dz);
-                if (AbstractRailBlock.isRail(world, candidate)) {
+                BlockPos candidate = station.offset(dx, dy, dz);
+                if (BaseRailBlock.isRail(world, candidate)) {
                     return candidate;
                 }
             }
@@ -257,7 +256,7 @@ public final class ConsistManager {
     }
 
     // Walks the line from a terminal rail: the longest path whose first other stop is the terminal's Next Station, else the longest path.
-    private static RailPath buildFromTerminal(ServerWorld world, BlockPos terminal, BlockPos terminalRail) {
+    private static RailPath buildFromTerminal(ServerLevel world, BlockPos terminal, BlockPos terminalRail) {
         StationBlockEntity station = world.getBlockEntity(terminal) instanceof StationBlockEntity be ? be : null;
         RailPath best = null;
         boolean bestHeaded = false;
@@ -297,7 +296,7 @@ public final class ConsistManager {
     static boolean arcOccupied(MetroState state, RailPath path, double headArc, int cars, MetroConfig config) {
         double clearance = config.carSpacing;
         for (int i = 0; i < cars; i++) {
-            Vec3d point = path.sample(Math.max(0.0, headArc - i * config.carSpacing)).pos();
+            Vec3 point = path.sample(Math.max(0.0, headArc - i * config.carSpacing)).pos();
             for (Consist train : state.trains()) {
                 if (train.anyCarWithin(point, clearance)) {
                     return true;
@@ -308,7 +307,7 @@ public final class ConsistManager {
     }
 
     // Removes every train serving the line, returning how many trains were removed.
-    public static int removeByLine(ServerWorld world, String lineId) {
+    public static int removeByLine(ServerLevel world, String lineId) {
         MetroState state = MetroState.of(world);
         List<UUID> ids = new ArrayList<>();
         for (Consist consist : state.trains()) {
@@ -323,7 +322,7 @@ public final class ConsistManager {
     }
 
     // Line ids of the trains in a world, for the remove command's autocomplete.
-    public static Set<String> activeLineIds(ServerWorld world) {
+    public static Set<String> activeLineIds(ServerLevel world) {
         Set<String> ids = new LinkedHashSet<>();
         for (Consist consist : MetroState.of(world).trains()) {
             String id = lineId(consist.lineName());
@@ -334,10 +333,10 @@ public final class ConsistManager {
         return ids;
     }
 
-    public static BlockPos findRail(World world, BlockPos base) {
-        BlockPos[] candidates = {base, base.down(), base.down(2)};
+    public static BlockPos findRail(Level world, BlockPos base) {
+        BlockPos[] candidates = {base, base.below(), base.below(2)};
         for (BlockPos candidate : candidates) {
-            if (AbstractRailBlock.isRail(world, candidate)) {
+            if (BaseRailBlock.isRail(world, candidate)) {
                 return candidate;
             }
         }
@@ -345,15 +344,15 @@ public final class ConsistManager {
     }
 
     // Removes every train and any loaded car, returning the number of trains removed.
-    public static int removeAll(ServerWorld world) {
-        for (MetroCarEntity car : world.getEntitiesByType(ModEntities.METRO_CAR, car -> true)) {
+    public static int removeAll(ServerLevel world) {
+        for (MetroCarEntity car : world.getEntities(ModEntities.METRO_CAR, car -> true)) {
             car.discard();
         }
         return MetroState.of(world).removeAllTrains();
     }
 
     // Removes the train with the car nearest a position, loaded or not.
-    public static boolean removeNearest(ServerWorld world, Vec3d pos) {
+    public static boolean removeNearest(ServerLevel world, Vec3 pos) {
         MetroState state = MetroState.of(world);
         Consist nearest = null;
         double best = Double.MAX_VALUE;
@@ -371,7 +370,7 @@ public final class ConsistManager {
     }
 
     // Rebakes the paths of every train, or only of the trains on one line, returning how many paths were marked.
-    public static int rebake(ServerWorld world, String lineId) {
+    public static int rebake(ServerLevel world, String lineId) {
         MetroState state = MetroState.of(world);
         int marked = state.markAllDirty(lineId);
         state.rebakeDirty(false);
@@ -380,7 +379,7 @@ public final class ConsistManager {
 
     // Removes every view before the server stops, leaving non-player riders in the world.
     private static void despawnAllViews(MinecraftServer server) {
-        for (ServerWorld world : server.getWorlds()) {
+        for (ServerLevel world : server.getAllLevels()) {
             MetroState state = MetroState.peek(world);
             if (state != null) {
                 for (Consist consist : state.trains()) {
@@ -391,7 +390,7 @@ public final class ConsistManager {
     }
 
     // Dismounts non-player riders from the views of a world, keeping the views.
-    public static void dismountMobs(ServerWorld world) {
+    public static void dismountMobs(ServerLevel world) {
         MetroState state = MetroState.peek(world);
         if (state != null) {
             for (Consist consist : state.trains()) {
@@ -401,10 +400,10 @@ public final class ConsistManager {
     }
 
     // Redraws a train a player reports as broken, only once the whole train is inside that player's simulation distance.
-    public static void redraw(ServerWorld world, UUID id, Vec3d playerPos) {
+    public static void redraw(ServerLevel world, UUID id, Vec3 playerPos) {
         MetroState state = MetroState.peek(world);
         Consist train = state == null ? null : state.train(id);
-        int chunks = world.getServer().getPlayerManager().getSimulationDistance();
+        int chunks = world.getServer().getPlayerList().getSimulationDistance();
         if (train != null && train.allCarsWithinChunks(playerPos, chunks)) {
             train.redraw();
         }
@@ -413,16 +412,16 @@ public final class ConsistManager {
     // Schedules a redraw of every train near a player who changed world or jumped far in one tick.
     private static void watchTeleports(MinecraftServer server) {
         Map<UUID, Sighting> seen = new HashMap<>();
-        int chunks = server.getPlayerManager().getSimulationDistance();
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ServerWorld world = player.getEntityWorld();
-            Vec3d pos = player.getEntityPos();
-            Sighting last = LAST_SEEN.get(player.getUuid());
-            seen.put(player.getUuid(), new Sighting(world, pos));
+        int chunks = server.getPlayerList().getSimulationDistance();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel world = player.level();
+            Vec3 pos = player.position();
+            Sighting last = LAST_SEEN.get(player.getUUID());
+            seen.put(player.getUUID(), new Sighting(world, pos));
             if (last == null || player.getVehicle() instanceof MetroCarEntity) {
                 continue;
             }
-            if (last.world() == world && last.pos().squaredDistanceTo(pos) < TELEPORT_DISTANCE * TELEPORT_DISTANCE) {
+            if (last.world() == world && last.pos().distanceToSqr(pos) < TELEPORT_DISTANCE * TELEPORT_DISTANCE) {
                 continue;
             }
             MetroState state = MetroState.peek(world);
@@ -439,7 +438,7 @@ public final class ConsistManager {
         LAST_SEEN.putAll(seen);
     }
 
-    private static void tickWorld(ServerWorld world) {
+    private static void tickWorld(ServerLevel world) {
         MetroState state = LegacyCars.hasPending(world) ? MetroState.of(world) : MetroState.peek(world);
         if (state == null) {
             return;
@@ -453,9 +452,9 @@ public final class ConsistManager {
         for (Consist consist : new ArrayList<>(state.trains())) {
             consist.tick();
             consist.syncViews();
-            consist.tickRedraw(world.getServer().getPlayerManager().getSimulationDistance());
+            consist.tickRedraw(world.getServer().getPlayerList().getSimulationDistance());
         }
         state.rebakeIfDue();
-        state.markDirty();
+        state.setDirty();
     }
 }

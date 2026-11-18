@@ -5,9 +5,8 @@ import info.mudbourn.mmsmetro.network.MetroNetworking;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,20 +33,20 @@ public final class TrainCheck {
     private TrainCheck() {
     }
 
-    public static void tick(MinecraftClient client) {
-        if (client.world == null || client.player == null) {
+    public static void tick(Minecraft client) {
+        if (client.level == null || client.player == null) {
             LAST_ARC.clear();
             return;
         }
         if (++ticks % INTERVAL != 0) {
             return;
         }
-        double range = client.options.getSimulationDistance().getValue() * 16.0;
+        double range = client.options.simulationDistance().get() * 16.0;
         double rangeSq = range * range;
         Map<UUID, List<MetroCarEntity>> trains = new HashMap<>();
-        for (Entity entity : client.world.getEntities()) {
+        for (Entity entity : client.level.entitiesForRendering()) {
             if (entity instanceof MetroCarEntity car && car.getConsistId() != null
-                && car.squaredDistanceTo(client.player) <= rangeSq) {
+                && car.distanceToSqr(client.player) <= rangeSq) {
                 trains.computeIfAbsent(car.getConsistId(), id -> new ArrayList<>()).add(car);
             }
         }

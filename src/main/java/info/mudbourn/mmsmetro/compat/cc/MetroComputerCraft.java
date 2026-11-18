@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.Map;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 
 // CC:Tweaked integration, only loaded when that mod is present.
 public final class MetroComputerCraft {
 
     // Stations loaded this tick whose neighbouring computers and modems still need a block update.
-    private static final Map<ServerWorld, List<BlockPos>> PENDING = new HashMap<>();
+    private static final Map<ServerLevel, List<BlockPos>> PENDING = new HashMap<>();
 
     private MetroComputerCraft() {
     }
@@ -28,21 +28,21 @@ public final class MetroComputerCraft {
         );
         ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register((blockEntity, world) -> {
             if (blockEntity instanceof StationBlockEntity station) {
-                PENDING.computeIfAbsent(world, w -> new ArrayList<>()).add(station.getPos());
+                PENDING.computeIfAbsent(world, w -> new ArrayList<>()).add(station.getBlockPos());
             }
         });
-        ServerTickEvents.END_WORLD_TICK.register(MetroComputerCraft::notifyLoaded);
+        ServerTickEvents.END_LEVEL_TICK.register(MetroComputerCraft::notifyLoaded);
     }
 
     // Pokes the neighbours of freshly loaded stations so computers re-attach the peripheral without a reboot.
-    private static void notifyLoaded(ServerWorld world) {
+    private static void notifyLoaded(ServerLevel world) {
         List<BlockPos> loaded = PENDING.remove(world);
         if (loaded == null) {
             return;
         }
         for (BlockPos pos : loaded) {
-            if (world.isChunkLoaded(pos) && world.getBlockEntity(pos) instanceof StationBlockEntity) {
-                world.updateNeighbors(pos, world.getBlockState(pos).getBlock());
+            if (world.hasChunkAt(pos) && world.getBlockEntity(pos) instanceof StationBlockEntity) {
+                world.updateNeighborsAt(pos, world.getBlockState(pos).getBlock());
             }
         }
     }

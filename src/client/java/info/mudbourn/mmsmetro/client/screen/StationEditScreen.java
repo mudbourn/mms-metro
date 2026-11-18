@@ -2,14 +2,13 @@ package info.mudbourn.mmsmetro.client.screen;
 
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.CyclingButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.gui.widget.TextWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.DyeColor;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.DyeColor;
 
 // The station editor: one field per station property, applied all at once when Done is pressed.
 public class StationEditScreen extends Screen {
@@ -20,21 +19,21 @@ public class StationEditScreen extends Screen {
 
     private final MetroNetworking.OpenStationScreen data;
 
-    private TextFieldWidget nameField;
-    private TextFieldWidget lineField;
+    private EditBox nameField;
+    private EditBox lineField;
     private String direction;
-    private TextFieldWidget nextField;
-    private TextFieldWidget exitField;
-    private TextFieldWidget transferField;
-    private TextFieldWidget dwellField;
+    private EditBox nextField;
+    private EditBox exitField;
+    private EditBox transferField;
+    private EditBox dwellField;
     private boolean hub;
     private boolean terminus;
-    private ButtonWidget hubButton;
-    private ButtonWidget terminusButton;
+    private Button hubButton;
+    private Button terminusButton;
     private DyeColor lineColor = DyeColor.WHITE;
 
     public StationEditScreen(MetroNetworking.OpenStationScreen data) {
-        super(Text.literal("Edit Station"));
+        super(Component.literal("Edit Station"));
         this.data = data;
         this.hub = data.hub();
         this.terminus = data.terminus();
@@ -49,20 +48,20 @@ public class StationEditScreen extends Screen {
         int contentHeight = ROW_SPACING * 5 + 28;
         int top = Math.max(30, (this.height - contentHeight) / 2 + 10);
 
-        int titleWidth = this.textRenderer.getWidth(this.title);
-        this.addDrawableChild(new TextWidget((this.width - titleWidth) / 2, top - 24, titleWidth, 9,
-            this.title, this.textRenderer));
+        int titleWidth = this.font.width(this.title);
+        this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 24, titleWidth, 9,
+            this.title, this.font));
 
         this.nameField = labeledField(leftX, top, "Station name", this.data.name(), 64, "e.g. Central");
         this.lineField = labeledField(leftX, top + ROW_SPACING, "Line", this.data.line(), 64, "e.g. Red Line");
         this.direction = this.data.direction().toUpperCase(java.util.Locale.ROOT);
-        this.addDrawableChild(new TextWidget(leftX, top + ROW_SPACING * 2 - 10, FIELD_WIDTH, 9,
-            Text.literal("Direction"), this.textRenderer));
-        this.addDrawableChild(CyclingButtonWidget.builder(
-                (String d) -> Text.literal(d.isEmpty() ? "Compass heading" : d), this.direction)
-            .values(directionOptions(this.direction))
-            .omitKeyText()
-            .build(leftX, top + ROW_SPACING * 2, FIELD_WIDTH, FIELD_HEIGHT, Text.literal("Direction"),
+        this.addRenderableWidget(new StringWidget(leftX, top + ROW_SPACING * 2 - 10, FIELD_WIDTH, 9,
+            Component.literal("Direction"), this.font));
+        this.addRenderableWidget(CycleButton.builder(
+                (String d) -> Component.literal(d.isEmpty() ? "Compass heading" : d), this.direction)
+            .withValues(directionOptions(this.direction))
+            .displayOnlyValue()
+            .create(leftX, top + ROW_SPACING * 2, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Direction"),
                 (button, value) -> this.direction = value));
         this.nextField = labeledField(leftX, top + ROW_SPACING * 3, "Next stop", this.data.next(), 64, "next station name");
 
@@ -71,33 +70,33 @@ public class StationEditScreen extends Screen {
         this.dwellField = labeledField(rightX, top + ROW_SPACING * 2, "Dwell (ticks)", Integer.toString(this.data.dwell()), 6, "e.g. 60");
 
         int toggleY = top + ROW_SPACING * 3;
-        this.hubButton = ButtonWidget.builder(hubMessage(), b -> {
+        this.hubButton = Button.builder(hubMessage(), b -> {
             this.hub = !this.hub;
             b.setMessage(hubMessage());
-        }).dimensions(rightX, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
-        this.addDrawableChild(this.hubButton);
+        }).bounds(rightX, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
+        this.addRenderableWidget(this.hubButton);
 
-        this.terminusButton = ButtonWidget.builder(terminusMessage(), b -> {
+        this.terminusButton = Button.builder(terminusMessage(), b -> {
             this.terminus = !this.terminus;
             b.setMessage(terminusMessage());
-        }).dimensions(rightX + FIELD_WIDTH / 2 + 4, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
-        this.addDrawableChild(this.terminusButton);
+        }).bounds(rightX + FIELD_WIDTH / 2 + 4, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
+        this.addRenderableWidget(this.terminusButton);
 
         // Full-width line-colour dropdown spanning both columns.
-        this.lineColor = DyeColor.byId(this.data.color(), DyeColor.WHITE);
+        this.lineColor = DyeColor.byName(this.data.color(), DyeColor.WHITE);
         int colorY = top + ROW_SPACING * 4;
-        this.addDrawableChild(CyclingButtonWidget.builder(
-                (DyeColor dye) -> Text.literal("Line color: " + prettyName(dye)), this.lineColor)
-            .values(DyeColor.values())
-            .omitKeyText()
-            .build(leftX, colorY, FIELD_WIDTH * 2 + 16, FIELD_HEIGHT, Text.literal("Line color"),
+        this.addRenderableWidget(CycleButton.builder(
+                (DyeColor dye) -> Component.literal("Line color: " + prettyName(dye)), this.lineColor)
+            .withValues(DyeColor.values())
+            .displayOnlyValue()
+            .create(leftX, colorY, FIELD_WIDTH * 2 + 16, FIELD_HEIGHT, Component.literal("Line color"),
                 (button, value) -> this.lineColor = value));
 
         int bottom = top + ROW_SPACING * 5 + 8;
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> save())
-            .dimensions(this.width / 2 - 154, bottom, 150, 20).build());
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), b -> this.close())
-            .dimensions(this.width / 2 + 4, bottom, 150, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
+            .bounds(this.width / 2 - 154, bottom, 150, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
+            .bounds(this.width / 2 + 4, bottom, 150, 20).build());
     }
 
     // Blank for the compass heading, the four bounds, and the stored label when it is none of them.
@@ -114,19 +113,19 @@ public class StationEditScreen extends Screen {
         return options;
     }
 
-    private TextFieldWidget labeledField(int x, int y, String label, String value, int maxLength, String placeholder) {
-        this.addDrawableChild(new TextWidget(x, y - 10, FIELD_WIDTH, 9, Text.literal(label), this.textRenderer));
-        TextFieldWidget field = new TextFieldWidget(this.textRenderer, x, y, FIELD_WIDTH, FIELD_HEIGHT, Text.empty());
+    private EditBox labeledField(int x, int y, String label, String value, int maxLength, String placeholder) {
+        this.addRenderableWidget(new StringWidget(x, y - 10, FIELD_WIDTH, 9, Component.literal(label), this.font));
+        EditBox field = new EditBox(this.font, x, y, FIELD_WIDTH, FIELD_HEIGHT, Component.empty());
         field.setMaxLength(maxLength);
-        field.setPlaceholder(Text.literal(placeholder));
-        field.setText(value);
-        this.addDrawableChild(field);
+        field.setHint(Component.literal(placeholder));
+        field.setValue(value);
+        this.addRenderableWidget(field);
         return field;
     }
 
     // Turns a DyeColor's snake_case name into a spaced, capitalised label.
     private static String prettyName(DyeColor dye) {
-        String[] parts = dye.getId().split("_");
+        String[] parts = dye.getName().split("_");
         StringBuilder sb = new StringBuilder();
         for (String part : parts) {
             if (part.isEmpty()) {
@@ -140,30 +139,30 @@ public class StationEditScreen extends Screen {
         return sb.toString();
     }
 
-    private Text hubMessage() {
-        return Text.literal("Hub: " + (this.hub ? "yes" : "no"));
+    private Component hubMessage() {
+        return Component.literal("Hub: " + (this.hub ? "yes" : "no"));
     }
 
-    private Text terminusMessage() {
-        return Text.literal("Terminus: " + (this.terminus ? "yes" : "no"));
+    private Component terminusMessage() {
+        return Component.literal("Terminus: " + (this.terminus ? "yes" : "no"));
     }
 
     private void save() {
         int dwell;
         try {
-            dwell = Math.max(0, Integer.parseInt(this.dwellField.getText().trim()));
+            dwell = Math.max(0, Integer.parseInt(this.dwellField.getValue().trim()));
         } catch (NumberFormatException e) {
             dwell = this.data.dwell();
         }
         ClientPlayNetworking.send(new MetroNetworking.StationEdit(this.data.pos(),
-            this.nameField.getText(), this.lineField.getText(), this.lineColor.getId(), this.direction,
-            this.nextField.getText(), this.exitField.getText(), this.transferField.getText(),
+            this.nameField.getValue(), this.lineField.getValue(), this.lineColor.getName(), this.direction,
+            this.nextField.getValue(), this.exitField.getValue(), this.transferField.getValue(),
             this.hub, this.terminus, dwell));
-        this.close();
+        this.onClose();
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

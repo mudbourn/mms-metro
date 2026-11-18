@@ -1,11 +1,11 @@
 package info.mudbourn.mmsmetro.client;
 
 import info.mudbourn.mmsmetro.entity.MetroCarEntity;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.entity.Entity;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 
 // The onboard display shown to a seated rider (line, direction of travel, next stop), read straight off the car entity the player rides.
 public final class MetroHud {
@@ -20,8 +20,8 @@ public final class MetroHud {
     private MetroHud() {
     }
 
-    public static void render(DrawContext context, MinecraftClient client) {
-        if (client.player == null || client.options.hudHidden) {
+    public static void render(GuiGraphicsExtractor context, Minecraft client) {
+        if (client.player == null || client.gui.hud.isHidden()) {
             return;
         }
         Entity vehicle = client.player.getVehicle();
@@ -29,7 +29,7 @@ public final class MetroHud {
             return;
         }
 
-        TextRenderer font = client.textRenderer;
+        Font font = client.font;
         String line = car.getHudLine();
         String direction = car.getHudDirection();
         String next = car.getHudNextStation();
@@ -65,10 +65,10 @@ public final class MetroHud {
 
         int width = 0;
         for (Line row : rows) {
-            width = Math.max(width, font.getWidth(row.text));
+            width = Math.max(width, font.width(row.text));
         }
         int panelW = width + PAD * 2;
-        int panelH = rows.size() * LINE_H + PAD * 2 - (LINE_H - font.fontHeight);
+        int panelH = rows.size() * LINE_H + PAD * 2 - (LINE_H - font.lineHeight);
         int x = MARGIN;
         int y = MARGIN;
 
@@ -77,7 +77,7 @@ public final class MetroHud {
 
         int ty = y + PAD;
         for (Line row : rows) {
-            context.drawTextWithShadow(font, Text.literal(row.text), x + PAD, ty, row.color);
+            context.text(font, Component.literal(row.text), x + PAD, ty, row.color);
             ty += LINE_H;
         }
     }

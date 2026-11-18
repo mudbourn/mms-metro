@@ -12,8 +12,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
 
 public class MmsMetroClient implements ClientModInitializer {
 
@@ -21,8 +23,10 @@ public class MmsMetroClient implements ClientModInitializer {
     public void onInitializeClient() {
         EntityRendererRegistry.register(ModEntities.METRO_CAR, MetroCarEntityRenderer::new);
         JunctionRailModels.register();
-        HudRenderCallback.EVENT.register((context, tickCounter) ->
-            MetroHud.render(context, MinecraftClient.getInstance()));
+        HudElementRegistry.attachElementAfter(
+            VanillaHudElements.HOTBAR,
+            Identifier.fromNamespaceAndPath("mms_metro", "onboard"),
+            (context, tickCounter) -> MetroHud.render(context, Minecraft.getInstance()));
 
         // Exempts metro cars from EntityCulling as soon as that mod's instance exists, so a rider never has to edit its config.
         ClientTickEvents.END_CLIENT_TICK.register(client -> EntityCullingCompat.tryRegister());
@@ -33,12 +37,12 @@ public class MmsMetroClient implements ClientModInitializer {
         // Editor packets arrive off-thread; open the screen on the client thread.
         ClientPlayNetworking.registerGlobalReceiver(MetroNetworking.OpenStationScreen.ID,
             (payload, context) -> context.client().execute(() ->
-                context.client().setScreen(new StationEditScreen(payload))));
+                context.client().gui.setScreen(new StationEditScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(MetroNetworking.OpenBumpScreen.ID,
             (payload, context) -> context.client().execute(() ->
-                context.client().setScreen(new BumpEditScreen(payload))));
+                context.client().gui.setScreen(new BumpEditScreen(payload))));
         ClientPlayNetworking.registerGlobalReceiver(MetroNetworking.OpenJunctionScreen.ID,
             (payload, context) -> context.client().execute(() ->
-                context.client().setScreen(new JunctionEditScreen(payload))));
+                context.client().gui.setScreen(new JunctionEditScreen(payload))));
     }
 }

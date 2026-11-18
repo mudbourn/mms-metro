@@ -10,19 +10,19 @@ import info.mudbourn.mmsmetro.config.MetroConfig;
 import info.mudbourn.mmsmetro.train.Consist;
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import info.mudbourn.mmsmetro.train.MetroState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.command.CommandSource;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 // The /metro command tree.
 public final class MetroCommand {
@@ -34,53 +34,53 @@ public final class MetroCommand {
     private static final java.util.List<String> EXIT_SUGGESTIONS =
         java.util.List.of("left", "right", "both");
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("metro")
-            .requires(CommandManager.requirePermissionLevel(CommandManager.GAMEMASTERS_CHECK))
-            .then(CommandManager.literal("spawn")
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("metro")
+            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+            .then(Commands.literal("spawn")
                 .executes(context -> spawn(context.getSource(), 0))
-                .then(CommandManager.argument("cars", IntegerArgumentType.integer(1, 32))
+                .then(Commands.argument("cars", IntegerArgumentType.integer(1, 32))
                     .executes(context -> spawn(context.getSource(),
                         IntegerArgumentType.getInteger(context, "cars")))))
-            .then(CommandManager.literal("circulate")
-                .then(CommandManager.argument("line", StringArgumentType.word())
+            .then(Commands.literal("circulate")
+                .then(Commands.argument("line", StringArgumentType.word())
                     .suggests((ctx, builder) -> suggestLineIds(ctx.getSource(), builder))
                     .executes(context -> circulate(context.getSource(),
                         StringArgumentType.getString(context, "line"),
                         0))
-                    .then(CommandManager.argument("trains", IntegerArgumentType.integer(1, 64))
+                    .then(Commands.argument("trains", IntegerArgumentType.integer(1, 64))
                         .executes(context -> circulate(context.getSource(),
                             StringArgumentType.getString(context, "line"),
                             IntegerArgumentType.getInteger(context, "trains"))))))
-            .then(CommandManager.literal("remove")
-                .then(CommandManager.literal("all")
+            .then(Commands.literal("remove")
+                .then(Commands.literal("all")
                     .executes(context -> removeAll(context.getSource())))
-                .then(CommandManager.literal("nearest")
+                .then(Commands.literal("nearest")
                     .executes(context -> removeNearest(context.getSource())))
-                .then(CommandManager.literal("line")
-                    .then(CommandManager.argument("line", StringArgumentType.word())
-                        .suggests((ctx, builder) -> CommandSource.suggestMatching(
-                            ConsistManager.activeLineIds(ctx.getSource().getWorld()), builder))
+                .then(Commands.literal("line")
+                    .then(Commands.argument("line", StringArgumentType.word())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                            ConsistManager.activeLineIds(ctx.getSource().getLevel()), builder))
                         .executes(context -> removeLine(context.getSource(),
                             StringArgumentType.getString(context, "line"))))))
-            .then(CommandManager.literal("rebake")
+            .then(Commands.literal("rebake")
                 .executes(context -> rebake(context.getSource(), null))
-                .then(CommandManager.literal("all")
+                .then(Commands.literal("all")
                     .executes(context -> rebake(context.getSource(), null)))
-                .then(CommandManager.argument("line", StringArgumentType.word())
-                    .suggests((ctx, builder) -> CommandSource.suggestMatching(
-                        ConsistManager.activeLineIds(ctx.getSource().getWorld()), builder))
+                .then(Commands.argument("line", StringArgumentType.word())
+                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                        ConsistManager.activeLineIds(ctx.getSource().getLevel()), builder))
                     .executes(context -> rebake(context.getSource(),
                         StringArgumentType.getString(context, "line")))))
-            .then(CommandManager.literal("list")
+            .then(Commands.literal("list")
                 .executes(context -> list(context.getSource(), false))
-                .then(CommandManager.literal("stuck")
+                .then(Commands.literal("stuck")
                     .executes(context -> list(context.getSource(), true))))
-            .then(CommandManager.literal("config")
+            .then(Commands.literal("config")
                 .executes(context -> showConfig(context.getSource()))
-                .then(CommandManager.argument("key", StringArgumentType.word())
-                    .suggests((ctx, builder) -> CommandSource.suggestMatching(MetroConfig.KEYS, builder))
-                    .then(CommandManager.argument("value", StringArgumentType.word())
+                .then(Commands.argument("key", StringArgumentType.word())
+                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(MetroConfig.KEYS, builder))
+                    .then(Commands.argument("value", StringArgumentType.word())
                         .executes(context -> config(context.getSource(),
                             StringArgumentType.getString(context, "key"),
                             StringArgumentType.getString(context, "value"))))))
@@ -88,108 +88,108 @@ public final class MetroCommand {
     }
 
     // The /metro station ... subtree, editing the block the player looks at; text fields take the rest of the line so names may contain spaces.
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> buildStationTree() {
-        return CommandManager.literal("station")
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildStationTree() {
+        return Commands.literal("station")
             .executes(context -> stationInfo(context.getSource()))
-            .then(CommandManager.literal("info")
+            .then(Commands.literal("info")
                 .executes(context -> stationInfo(context.getSource())))
             .then(stringField("name", StationBlockEntity::setStationName))
             .then(stringField("line", StationBlockEntity::setLineName))
             .then(stringField("direction", StationBlockEntity::setLineDirection))
             .then(stringField("next", StationBlockEntity::setNextStation))
             .then(stringField("transfer", StationBlockEntity::setTransferLine))
-            .then(CommandManager.literal("exit")
-                .then(CommandManager.argument("value", StringArgumentType.greedyString())
-                    .suggests((ctx, builder) -> CommandSource.suggestMatching(EXIT_SUGGESTIONS, builder))
+            .then(Commands.literal("exit")
+                .then(Commands.argument("value", StringArgumentType.greedyString())
+                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(EXIT_SUGGESTIONS, builder))
                     .executes(context -> applyStation(context.getSource(), station ->
                         station.setExitDirection(StringArgumentType.getString(context, "value")),
                         "exit"))))
-            .then(CommandManager.literal("dwell")
-                .then(CommandManager.argument("ticks", IntegerArgumentType.integer(0, 24000))
+            .then(Commands.literal("dwell")
+                .then(Commands.argument("ticks", IntegerArgumentType.integer(0, 24000))
                     .executes(context -> applyStation(context.getSource(), station ->
                         station.setDwellTicks(IntegerArgumentType.getInteger(context, "ticks")),
                         "dwell"))))
-            .then(CommandManager.literal("terminus")
-                .then(CommandManager.argument("value", BoolArgumentType.bool())
+            .then(Commands.literal("terminus")
+                .then(Commands.argument("value", BoolArgumentType.bool())
                     .executes(context -> applyStation(context.getSource(), station ->
                         station.setTerminus(BoolArgumentType.getBool(context, "value")),
                         "terminus"))))
-            .then(CommandManager.literal("hub")
-                .then(CommandManager.argument("value", BoolArgumentType.bool())
+            .then(Commands.literal("hub")
+                .then(Commands.argument("value", BoolArgumentType.bool())
                     .executes(context -> applyStation(context.getSource(), station ->
                         station.setHub(BoolArgumentType.getBool(context, "value")),
                         "hub"))));
     }
 
     // A text station field taking the remainder of the command line.
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<ServerCommandSource> stringField(
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> stringField(
             String name, java.util.function.BiConsumer<StationBlockEntity, String> setter) {
-        return CommandManager.literal(name)
-            .then(CommandManager.argument("value", StringArgumentType.greedyString())
+        return Commands.literal(name)
+            .then(Commands.argument("value", StringArgumentType.greedyString())
                 .executes(context -> applyStation(context.getSource(), station ->
                     setter.accept(station, StringArgumentType.getString(context, "value")),
                     name)));
     }
 
-    private static int spawn(ServerCommandSource source, int cars) {
-        ServerWorld world = source.getWorld();
-        BlockPos base = BlockPos.ofFloored(source.getPosition());
+    private static int spawn(CommandSourceStack source, int cars) {
+        ServerLevel world = source.getLevel();
+        BlockPos base = BlockPos.containing(source.getPosition());
         BlockPos rail = ConsistManager.findRail(world, base);
         if (rail == null) {
-            source.sendError(Text.literal("No rail found under you."));
+            source.sendFailure(Component.literal("No rail found under you."));
             return 0;
         }
 
-        ServerPlayerEntity player = source.getPlayer();
-        Direction facing = player != null ? player.getHorizontalFacing() : Direction.NORTH;
+        ServerPlayer player = source.getPlayer();
+        Direction facing = player != null ? player.getDirection() : Direction.NORTH;
         int count = cars > 0 ? cars : MmsMetro.config().carsPerTrain;
         Consist consist = ConsistManager.spawn(world, rail, facing, count, MmsMetro.config());
         if (consist == null) {
-            source.sendError(Text.literal("Could not resolve a rail path from there."));
+            source.sendFailure(Component.literal("Could not resolve a rail path from there."));
             return 0;
         }
 
-        source.sendFeedback(() -> Text.literal("Spawned a " + count + "-car train."), true);
+        source.sendSuccess(() -> Component.literal("Spawned a " + count + "-car train."), true);
         return 1;
     }
 
     // Suggests the line ids that have a loaded station block, so circulate autocompletes to real lines wherever the player stands.
     private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestLineIds(
-            ServerCommandSource source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
-        return CommandSource.suggestMatching(
-            info.mudbourn.mmsmetro.station.StationIndex.lineIds(source.getWorld()), builder);
+            CommandSourceStack source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        return SharedSuggestionProvider.suggest(
+            info.mudbourn.mmsmetro.station.StationIndex.lineIds(source.getLevel()), builder);
     }
 
-    private static int circulate(ServerCommandSource source, String line, int wanted) {
+    private static int circulate(CommandSourceStack source, String line, int wanted) {
         int count = MmsMetro.config().carsPerTrain;
         int trains = ConsistManager.circulate(source, line, wanted, count, MmsMetro.config());
         if (trains == 0) {
-            source.sendError(Text.literal("No loaded terminal station with a stop ahead found for line '" + line + "'."));
+            source.sendFailure(Component.literal("No loaded terminal station with a stop ahead found for line '" + line + "'."));
         }
         return Math.max(0, trains);
     }
 
-    private static int removeLine(ServerCommandSource source, String line) {
-        int removed = ConsistManager.removeByLine(source.getWorld(), line);
-        source.sendFeedback(() -> Text.literal("Removed " + removed + " train(s) on line " + line + "."), true);
+    private static int removeLine(CommandSourceStack source, String line) {
+        int removed = ConsistManager.removeByLine(source.getLevel(), line);
+        source.sendSuccess(() -> Component.literal("Removed " + removed + " train(s) on line " + line + "."), true);
         return removed;
     }
 
-    private static int removeAll(ServerCommandSource source) {
-        int removed = ConsistManager.removeAll(source.getWorld());
-        source.sendFeedback(() -> Text.literal("Removed " + removed + " train(s)."), true);
+    private static int removeAll(CommandSourceStack source) {
+        int removed = ConsistManager.removeAll(source.getLevel());
+        source.sendSuccess(() -> Component.literal("Removed " + removed + " train(s)."), true);
         return removed;
     }
 
-    private static int removeNearest(ServerCommandSource source) {
-        boolean removed = ConsistManager.removeNearest(source.getWorld(), source.getPosition());
-        source.sendFeedback(() -> Text.literal(removed ? "Removed the nearest train." : "No trains to remove."), true);
+    private static int removeNearest(CommandSourceStack source) {
+        boolean removed = ConsistManager.removeNearest(source.getLevel(), source.getPosition());
+        source.sendSuccess(() -> Component.literal(removed ? "Removed the nearest train." : "No trains to remove."), true);
         return removed ? 1 : 0;
     }
 
-    private static int rebake(ServerCommandSource source, String line) {
-        int marked = ConsistManager.rebake(source.getWorld(), line);
-        source.sendFeedback(() -> Text.literal("Rebaked " + marked + " path(s)."), true);
+    private static int rebake(CommandSourceStack source, String line) {
+        int marked = ConsistManager.rebake(source.getLevel(), line);
+        source.sendSuccess(() -> Component.literal("Rebaked " + marked + " path(s)."), true);
         return marked;
     }
 
@@ -197,58 +197,58 @@ public final class MetroCommand {
     private static final int STUCK_SECONDS = 30;
 
     // Lists the trains, or only those held for STUCK_SECONDS or more, each line clickable to teleport to the lead car.
-    private static int list(ServerCommandSource source, boolean stuckOnly) {
+    private static int list(CommandSourceStack source, boolean stuckOnly) {
         int shown = 0;
-        for (Consist consist : ConsistManager.trains(source.getWorld())) {
+        for (Consist consist : ConsistManager.trains(source.getLevel())) {
             if (stuckOnly && consist.stuckSeconds() < STUCK_SECONDS) {
                 continue;
             }
             BlockPos at = consist.headBlock();
             String tp = "/tp @s " + at.getX() + " " + (at.getY() + 1) + " " + at.getZ();
-            Text line = Text.literal(consist.describe()).styled(style -> style
+            Component line = Component.literal(consist.describe()).withStyle(style -> style
                 .withClickEvent(new ClickEvent.RunCommand(tp))
-                .withHoverEvent(new HoverEvent.ShowText(Text.literal("Teleport to " + at.toShortString()))));
-            source.sendFeedback(() -> line, false);
+                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Teleport to " + at.toShortString()))));
+            source.sendSuccess(() -> line, false);
             shown++;
         }
         if (shown == 0) {
-            source.sendFeedback(() -> Text.literal(stuckOnly ? "No stuck trains." : "No trains."), false);
+            source.sendSuccess(() -> Component.literal(stuckOnly ? "No stuck trains." : "No trains."), false);
         }
         return shown;
     }
 
-    private static int showConfig(ServerCommandSource source) {
-        source.sendFeedback(() -> Text.literal("Metro config: " + MmsMetro.config().describe()), false);
+    private static int showConfig(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("Metro config: " + MmsMetro.config().describe()), false);
         return 1;
     }
 
-    private static int config(ServerCommandSource source, String key, String value) {
+    private static int config(CommandSourceStack source, String key, String value) {
         if (!MmsMetro.config().set(key, value)) {
-            source.sendError(Text.literal("Unknown config key or bad value: " + key + " = " + value + "."));
+            source.sendFailure(Component.literal("Unknown config key or bad value: " + key + " = " + value + "."));
             return 0;
         }
-        source.sendFeedback(() -> Text.literal("Set " + key + " = " + value + "."), true);
+        source.sendSuccess(() -> Component.literal("Set " + key + " = " + value + "."), true);
         return 1;
     }
 
     // Resolves the station the player is looking at and hands it to an editor, reporting success or why no station could be found.
-    private static int applyStation(ServerCommandSource source,
+    private static int applyStation(CommandSourceStack source,
                                     java.util.function.Consumer<StationBlockEntity> editor, String field) {
         StationBlockEntity station = targetedStation(source);
         if (station == null) {
-            source.sendError(Text.literal("Look at a station block to edit it."));
+            source.sendFailure(Component.literal("Look at a station block to edit it."));
             return 0;
         }
         editor.accept(station);
-        MetroState.markPathsDirty(source.getWorld(), station.getPos());
-        source.sendFeedback(() -> Text.literal("Updated station " + field + "."), false);
+        MetroState.markPathsDirty(source.getLevel(), station.getBlockPos());
+        source.sendSuccess(() -> Component.literal("Updated station " + field + "."), false);
         return 1;
     }
 
-    private static int stationInfo(ServerCommandSource source) {
+    private static int stationInfo(CommandSourceStack source) {
         StationBlockEntity s = targetedStation(source);
         if (s == null) {
-            source.sendError(Text.literal("Look at a station block to inspect it."));
+            source.sendFailure(Component.literal("Look at a station block to inspect it."));
             return 0;
         }
         String info = "Station: name=" + s.getStationName()
@@ -260,21 +260,21 @@ public final class MetroCommand {
             + ", terminus=" + s.isTerminus()
             + ", hub=" + s.isHub()
             + ", transfer=" + s.getTransferLine();
-        source.sendFeedback(() -> Text.literal(info), false);
+        source.sendSuccess(() -> Component.literal(info), false);
         return 1;
     }
 
     // The station block under the player's crosshair, or null if none is there.
-    private static StationBlockEntity targetedStation(ServerCommandSource source) {
-        ServerPlayerEntity player = source.getPlayer();
+    private static StationBlockEntity targetedStation(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
         if (player == null) {
             return null;
         }
-        HitResult hit = player.raycast(STATION_REACH, 1.0f, false);
+        HitResult hit = player.pick(STATION_REACH, 1.0f, false);
         if (!(hit instanceof BlockHitResult block) || hit.getType() != HitResult.Type.BLOCK) {
             return null;
         }
-        BlockEntity be = player.getEntityWorld().getBlockEntity(block.getBlockPos());
+        BlockEntity be = player.level().getBlockEntity(block.getBlockPos());
         return be instanceof StationBlockEntity station ? station : null;
     }
 }

@@ -1,11 +1,11 @@
 package info.mudbourn.mmsmetro.block.entity;
 
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 // Holds a station's editable identity: name, line, and dwell time.
 public class StationBlockEntity extends BlockEntity {
@@ -47,7 +47,7 @@ public class StationBlockEntity extends BlockEntity {
     // Stored upper-case so a direction label is always all-caps (e.g. "NORTHBOUND") whatever the source.
     public void setLineDirection(String value) {
         this.lineDirection = value.toUpperCase(java.util.Locale.ROOT);
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getNextStation() {
@@ -56,7 +56,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setNextStation(String value) {
         this.nextStation = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getExitDirection() {
@@ -65,7 +65,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setExitDirection(String value) {
         this.exitDirection = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public boolean isHub() {
@@ -74,7 +74,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setHub(boolean value) {
         this.hub = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getTransferLine() {
@@ -83,7 +83,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setTransferLine(String value) {
         this.transferLine = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public boolean isTerminus() {
@@ -92,7 +92,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setTerminus(boolean value) {
         this.terminus = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getStationName() {
@@ -101,7 +101,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setStationName(String value) {
         this.stationName = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getLineName() {
@@ -110,7 +110,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setLineName(String value) {
         this.lineName = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public String getLineColor() {
@@ -119,7 +119,7 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setLineColor(String value) {
         this.lineColor = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     public int getDwellTicks() {
@@ -128,27 +128,27 @@ public class StationBlockEntity extends BlockEntity {
 
     public void setDwellTicks(int value) {
         this.dwellTicks = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     @Override
-    protected void readData(ReadView view) {
-        super.readData(view);
-        this.stationName = view.getString("StationName", "");
-        this.lineName = view.getString("LineName", "");
-        this.lineColor = view.getString("LineColor", "white");
-        this.lineDirection = view.getString("LineDirection", "");
-        this.nextStation = view.getString("NextStation", "");
-        this.exitDirection = view.getString("ExitDirection", "");
-        this.hub = view.getBoolean("Hub", false);
-        this.transferLine = view.getString("TransferLine", "");
-        this.dwellTicks = view.getInt("DwellTicks", 100);
-        this.terminus = view.getBoolean("Terminus", false);
+    protected void loadAdditional(ValueInput view) {
+        super.loadAdditional(view);
+        this.stationName = view.getStringOr("StationName", "");
+        this.lineName = view.getStringOr("LineName", "");
+        this.lineColor = view.getStringOr("LineColor", "white");
+        this.lineDirection = view.getStringOr("LineDirection", "");
+        this.nextStation = view.getStringOr("NextStation", "");
+        this.exitDirection = view.getStringOr("ExitDirection", "");
+        this.hub = view.getBooleanOr("Hub", false);
+        this.transferLine = view.getStringOr("TransferLine", "");
+        this.dwellTicks = view.getIntOr("DwellTicks", 100);
+        this.terminus = view.getBooleanOr("Terminus", false);
     }
 
     @Override
-    protected void writeData(WriteView view) {
-        super.writeData(view);
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
         view.putString("StationName", this.stationName);
         view.putString("LineName", this.lineName);
         view.putString("LineColor", this.lineColor);

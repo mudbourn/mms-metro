@@ -10,8 +10,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import org.jspecify.annotations.Nullable;
 
 // Exposes a station block and the trains heading to it to CC:Tweaked computers as the "metro_station" peripheral.
@@ -19,18 +19,18 @@ public final class StationPeripheral implements IPeripheral {
 
     private static final int TICKS_PER_SECOND = 20;
 
-    private final ServerWorld world;
+    private final ServerLevel world;
 
     private final BlockPos pos;
 
     public StationPeripheral(StationBlockEntity station) {
-        this.world = (ServerWorld) station.getWorld();
-        this.pos = station.getPos().toImmutable();
+        this.world = (ServerLevel) station.getLevel();
+        this.pos = station.getBlockPos().immutable();
     }
 
     // The live station block entity at this position, so a reloaded or replaced one is picked up.
     private StationBlockEntity station() throws LuaException {
-        if (this.world.isChunkLoaded(this.pos) && this.world.getBlockEntity(this.pos) instanceof StationBlockEntity station) {
+        if (this.world.hasChunkAt(this.pos) && this.world.getBlockEntity(this.pos) instanceof StationBlockEntity station) {
             return station;
         }
         throw new LuaException("Station is not loaded");

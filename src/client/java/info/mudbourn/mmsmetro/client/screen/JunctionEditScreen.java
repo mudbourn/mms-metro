@@ -3,11 +3,11 @@ package info.mudbourn.mmsmetro.client.screen;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.CyclingButtonWidget;
-import net.minecraft.client.gui.widget.TextWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 // The junction editor: one exit button per heading a train may arrive on, cycling the track follow and the three forward exits.
 public class JunctionEditScreen extends Screen {
@@ -23,7 +23,7 @@ public class JunctionEditScreen extends Screen {
     private String west;
 
     public JunctionEditScreen(MetroNetworking.OpenJunctionScreen data) {
-        super(Text.literal("Edit Junction"));
+        super(Component.literal("Edit Junction"));
         this.data = data;
         this.north = normalise(data.north());
         this.south = normalise(data.south());
@@ -46,23 +46,23 @@ public class JunctionEditScreen extends Screen {
             List.of("", "WEST", "NORTH", "SOUTH"), v -> this.west = v);
 
         int buttons = top + ROW_GAP * 4;
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> save())
-            .dimensions(left, buttons, FIELD_WIDTH / 2 - 2, 20).build());
-        this.addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), b -> this.close())
-            .dimensions(left + FIELD_WIDTH / 2 + 2, buttons, FIELD_WIDTH / 2 - 2, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
+            .bounds(left, buttons, FIELD_WIDTH / 2 - 2, 20).build());
+        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
+            .bounds(left + FIELD_WIDTH / 2 + 2, buttons, FIELD_WIDTH / 2 - 2, 20).build());
     }
 
     // Builds one row: a caption above an exit button cycling the given options.
     private void row(int left, int top, String caption, String value, List<String> options,
                      java.util.function.Consumer<String> setter) {
-        this.addDrawableChild(new TextWidget(left, top, FIELD_WIDTH, 9, Text.literal(caption), this.textRenderer));
+        this.addRenderableWidget(new StringWidget(left, top, FIELD_WIDTH, 9, Component.literal(caption), this.font));
         String initial = options.contains(value) ? value : "";
         setter.accept(initial);
-        this.addDrawableChild(CyclingButtonWidget.builder(
-                (String d) -> Text.literal(d.isEmpty() ? "Follow the track" : d), initial)
-            .values(options)
-            .omitKeyText()
-            .build(left, top + 11, FIELD_WIDTH, FIELD_HEIGHT, Text.literal(caption),
+        this.addRenderableWidget(CycleButton.builder(
+                (String d) -> Component.literal(d.isEmpty() ? "Follow the track" : d), initial)
+            .withValues(options)
+            .displayOnlyValue()
+            .create(left, top + 11, FIELD_WIDTH, FIELD_HEIGHT, Component.literal(caption),
                 (button, v) -> setter.accept(v)));
     }
 
@@ -77,11 +77,11 @@ public class JunctionEditScreen extends Screen {
             this.south,
             this.east,
             this.west));
-        this.close();
+        this.onClose();
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

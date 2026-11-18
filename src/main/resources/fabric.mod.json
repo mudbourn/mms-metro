@@ -28,12 +28,12 @@
     }
   ],
   "depends": {
-    "fabricloader": ">=0.19.5",
-    "minecraft": "~1.21.11",
-    "java": ">=21",
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
     "fabric-api": "*"
   },
   "suggests": {
-    "computercraft": ">=1.117.0"
+    "computercraft": ">=1.121.0"
   }
 }

@@ -5,11 +5,6 @@ import info.mudbourn.mmsmetro.config.MetroConfig;
 import info.mudbourn.mmsmetro.entity.MetroCarEntity;
 import info.mudbourn.mmsmetro.path.PathKey;
 import info.mudbourn.mmsmetro.path.RailPath;
-import net.minecraft.entity.Entity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -17,11 +12,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 
 // Turns car entities saved by older versions into saved trains and discards them.
 final class LegacyCars {
 
-    private static final Map<ServerWorld, List<MetroCarEntity>> PENDING = new HashMap<>();
+    private static final Map<ServerLevel, List<MetroCarEntity>> PENDING = new HashMap<>();
 
     // Trains created from a non-lead car.
     private static final Set<UUID> APPROXIMATE = new HashSet<>();
@@ -29,7 +28,7 @@ final class LegacyCars {
     private LegacyCars() {
     }
 
-    static boolean hasPending(ServerWorld world) {
+    static boolean hasPending(ServerLevel world) {
         return PENDING.containsKey(world);
     }
 
@@ -39,14 +38,14 @@ final class LegacyCars {
     }
 
     // Queues a saved car that loads with its chunk.
-    static void onLoad(Entity entity, ServerWorld world) {
+    static void onLoad(Entity entity, ServerLevel world) {
         if (entity instanceof MetroCarEntity car && !car.isView()) {
             PENDING.computeIfAbsent(world, w -> new ArrayList<>()).add(car);
         }
     }
 
     // Adopts the queued cars of a world into its state, then discards them.
-    static void migrate(ServerWorld world, MetroState state) {
+    static void migrate(ServerLevel world, MetroState state) {
         List<MetroCarEntity> cars = PENDING.remove(world);
         if (cars == null) {
             return;
@@ -59,7 +58,7 @@ final class LegacyCars {
         }
     }
 
-    private static void adopt(ServerWorld world, MetroState state, MetroCarEntity car) {
+    private static void adopt(ServerLevel world, MetroState state, MetroCarEntity car) {
         Consist existing = state.train(car.getConsistId());
         if (existing != null) {
             existing.ensureCars(car.getCarIndex() + 1);
@@ -79,11 +78,11 @@ final class LegacyCars {
             carArc = car.getArcLength();
         }
         if (path == null) {
-            BlockPos rail = ConsistManager.findRail(world, car.getBlockPos());
+            BlockPos rail = ConsistManager.findRail(world, car.blockPosition());
             if (rail == null) {
                 return;
             }
-            path = state.pathFor(new PathKey(rail, Direction.fromHorizontalDegrees(car.getPathYaw())));
+            path = state.pathFor(new PathKey(rail, Direction.fromYRot(car.getPathYaw())));
             if (path == null) {
                 return;
             }

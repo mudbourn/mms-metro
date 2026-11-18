@@ -1,12 +1,12 @@
 package info.mudbourn.mmsmetro.block.entity;
 
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 // Holds a junction's per-approach routing: for each horizontal direction a train may enter travelling, the exit direction the path walker should take instead of following the rail greedily, so arrivals and departures can be sent down separate tracks.
 public class JunctionBlockEntity extends BlockEntity {
@@ -27,7 +27,7 @@ public class JunctionBlockEntity extends BlockEntity {
     // Direction name for a travel direction, empty when unset, for the editor.
     public String getExitName(Direction travel) {
         Direction exit = getExit(travel);
-        return exit == null ? "" : exit.asString();
+        return exit == null ? "" : exit.getSerializedName();
     }
 
     // Sets the exit for a travel direction from a name; an unrecognised or empty name clears it.
@@ -37,7 +37,7 @@ public class JunctionBlockEntity extends BlockEntity {
             return;
         }
         this.exits[i] = parseHorizontal(name);
-        this.markDirty();
+        this.setChanged();
     }
 
     // Slot for a horizontal travel direction, or -1 for a non-horizontal one.
@@ -63,20 +63,20 @@ public class JunctionBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void readData(ReadView view) {
-        super.readData(view);
-        this.exits[0] = parseHorizontal(view.getString("North", ""));
-        this.exits[1] = parseHorizontal(view.getString("South", ""));
-        this.exits[2] = parseHorizontal(view.getString("East", ""));
-        this.exits[3] = parseHorizontal(view.getString("West", ""));
+    protected void loadAdditional(ValueInput view) {
+        super.loadAdditional(view);
+        this.exits[0] = parseHorizontal(view.getStringOr("North", ""));
+        this.exits[1] = parseHorizontal(view.getStringOr("South", ""));
+        this.exits[2] = parseHorizontal(view.getStringOr("East", ""));
+        this.exits[3] = parseHorizontal(view.getStringOr("West", ""));
     }
 
     @Override
-    protected void writeData(WriteView view) {
-        super.writeData(view);
-        view.putString("North", this.exits[0] == null ? "" : this.exits[0].asString());
-        view.putString("South", this.exits[1] == null ? "" : this.exits[1].asString());
-        view.putString("East", this.exits[2] == null ? "" : this.exits[2].asString());
-        view.putString("West", this.exits[3] == null ? "" : this.exits[3].asString());
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
+        view.putString("North", this.exits[0] == null ? "" : this.exits[0].getSerializedName());
+        view.putString("South", this.exits[1] == null ? "" : this.exits[1].getSerializedName());
+        view.putString("East", this.exits[2] == null ? "" : this.exits[2].getSerializedName());
+        view.putString("West", this.exits[3] == null ? "" : this.exits[3].getSerializedName());
     }
 }

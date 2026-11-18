@@ -1,11 +1,11 @@
 package info.mudbourn.mmsmetro.block.entity;
 
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.storage.ReadView;
-import net.minecraft.storage.WriteView;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 // A station speaker's stored identity. For now it just remembers an
 // announcement label; the authoring/playback system is not built yet.
@@ -23,18 +23,18 @@ public class SpeakerBlockEntity extends BlockEntity {
 
     public void setAnnouncement(String value) {
         this.announcement = value;
-        this.markDirty();
+        this.setChanged();
     }
 
     @Override
-    protected void readData(ReadView view) {
-        super.readData(view);
-        this.announcement = view.getString("Announcement", "");
+    protected void loadAdditional(ValueInput view) {
+        super.loadAdditional(view);
+        this.announcement = view.getStringOr("Announcement", "");
     }
 
     @Override
-    protected void writeData(WriteView view) {
-        super.writeData(view);
+    protected void saveAdditional(ValueOutput view) {
+        super.saveAdditional(view);
         view.putString("Announcement", this.announcement);
     }
 }

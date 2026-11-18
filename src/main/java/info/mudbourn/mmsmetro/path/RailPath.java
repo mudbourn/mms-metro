@@ -8,18 +8,6 @@ import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import net.minecraft.block.AbstractRailBlock;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.enums.RailShape;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -27,6 +15,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.phys.Vec3;
 
 // An along-track polyline resolved by walking vanilla rails, with arc-length sampling and the markers baked onto it.
 public final class RailPath {
@@ -48,7 +47,7 @@ public final class RailPath {
 
     private final PathKey key;
 
-    private final List<Vec3d> points;
+    private final List<Vec3> points;
 
     private final List<BlockPos> nodes;
 
@@ -75,7 +74,7 @@ public final class RailPath {
 
     private Map<BlockPos, List<Double>> nodeArcsByPos;
 
-    private RailPath(PathKey key, List<Vec3d> points, List<BlockPos> nodes, boolean loop, int loopStartIndex) {
+    private RailPath(PathKey key, List<Vec3> points, List<BlockPos> nodes, boolean loop, int loopStartIndex) {
         this.key = key;
         this.points = points;
         this.nodes = nodes;
@@ -123,7 +122,7 @@ public final class RailPath {
     }
 
     // The rail directions leaving a block, empty when it is not a rail.
-    public static List<Direction> railExits(World world, BlockPos pos) {
+    public static List<Direction> railExits(Level world, BlockPos pos) {
         RailShape shape = railShape(world, pos);
         if (shape == null) {
             return List.of();
@@ -149,7 +148,7 @@ public final class RailPath {
     private static void addChunks(LongSet set, BlockPos center, int radius) {
         for (int cx = (center.getX() - radius) >> 4; cx <= (center.getX() + radius) >> 4; cx++) {
             for (int cz = (center.getZ() - radius) >> 4; cz <= (center.getZ() + radius) >> 4; cz++) {
-                set.add(ChunkPos.toLong(cx, cz));
+                set.add(ChunkPos.pack(cx, cz));
             }
         }
     }
@@ -166,7 +165,7 @@ public final class RailPath {
         }
         List<Double> out = new ArrayList<>();
         for (int dy = -1; dy <= 1; dy++) {
-            List<Double> arcs = this.nodeArcsByPos.get(pos.add(0, dy, 0));
+            List<Double> arcs = this.nodeArcsByPos.get(pos.offset(0, dy, 0));
             if (arcs != null) {
                 out.addAll(arcs);
             }
@@ -196,7 +195,7 @@ public final class RailPath {
 
     // The block a car sampled at an arc sits in.
     public BlockPos blockAt(double arc) {
-        return BlockPos.ofFloored(sample(arc).pos());
+        return BlockPos.containing(sample(arc).pos());
     }
 
     // Arc on this path of the rail node an arc on another path sits at, or NaN when this path no longer runs through it.
@@ -237,7 +236,7 @@ public final class RailPath {
     }
 
     private void addReverse(double arc) {
-        Direction back = Direction.fromHorizontalDegrees(sample(arc).yaw()).getOpposite();
+        Direction back = Direction.fromYRot(sample(arc).yaw()).getOpposite();
         PathReverse reverse = new PathReverse(arc, new PathKey(nodeAt(arc), back));
         for (PathReverse existing : this.reverses) {
             if (existing.key().equals(reverse.key())) {
@@ -263,8 +262,8 @@ public final class RailPath {
     }
 
     // Serializes the geometry, markers and turn-arounds.
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.put("Key", this.key.toNbt());
         long[] nodeLongs = new long[this.nodes.size()];
         byte[] ascending = new byte[this.nodes.size()];
@@ -277,25 +276,25 @@ public final class RailPath {
         nbt.putBoolean("Loop", this.loop);
         nbt.putInt("LoopStart", this.loopStartIndex);
 
-        NbtList stationList = new NbtList();
+        ListTag stationList = new ListTag();
         for (PathStation station : this.stations) {
             stationList.add(station.toNbt());
         }
         nbt.put("Stations", stationList);
 
-        NbtList bumpList = new NbtList();
+        ListTag bumpList = new ListTag();
         for (PathBump bump : this.bumps) {
             bumpList.add(bump.toNbt());
         }
         nbt.put("Bumps", bumpList);
 
-        NbtList junctionList = new NbtList();
+        ListTag junctionList = new ListTag();
         for (PathJunction junction : this.junctions) {
             junctionList.add(junction.toNbt());
         }
         nbt.put("Junctions", junctionList);
 
-        NbtList reverseList = new NbtList();
+        ListTag reverseList = new ListTag();
         for (PathReverse reverse : this.reverses) {
             reverseList.add(reverse.toNbt());
         }
@@ -303,36 +302,36 @@ public final class RailPath {
         return nbt;
     }
 
-    public static RailPath fromNbt(NbtCompound nbt) {
+    public static RailPath fromNbt(CompoundTag nbt) {
         long[] nodeLongs = nbt.getLongArray("Nodes").orElse(new long[0]);
         byte[] ascending = nbt.getByteArray("Ascending").orElse(new byte[0]);
         List<BlockPos> nodes = new ArrayList<>();
-        List<Vec3d> points = new ArrayList<>();
+        List<Vec3> points = new ArrayList<>();
         for (int i = 0; i < nodeLongs.length; i++) {
-            BlockPos node = BlockPos.fromLong(nodeLongs[i]);
+            BlockPos node = BlockPos.of(nodeLongs[i]);
             nodes.add(node);
             points.add(centerPoint(node, i < ascending.length && ascending[i] != 0));
         }
-        boolean loop = nbt.getBoolean("Loop", false);
-        int loopStartIndex = nbt.getInt("LoopStart", 0);
+        boolean loop = nbt.getBooleanOr("Loop", false);
+        int loopStartIndex = nbt.getIntOr("LoopStart", 0);
         if (loop && points.size() > 1) {
             points.add(points.get(loopStartIndex));
         }
 
         RailPath path = new RailPath(PathKey.fromNbt(nbt.getCompoundOrEmpty("Key")), points, nodes, loop, loopStartIndex);
-        NbtList stationList = nbt.getListOrEmpty("Stations");
+        ListTag stationList = nbt.getListOrEmpty("Stations");
         for (int i = 0; i < stationList.size(); i++) {
             path.stations.add(PathStation.fromNbt(stationList.getCompoundOrEmpty(i)));
         }
-        NbtList bumpList = nbt.getListOrEmpty("Bumps");
+        ListTag bumpList = nbt.getListOrEmpty("Bumps");
         for (int i = 0; i < bumpList.size(); i++) {
             path.bumps.add(PathBump.fromNbt(bumpList.getCompoundOrEmpty(i)));
         }
-        NbtList junctionList = nbt.getListOrEmpty("Junctions");
+        ListTag junctionList = nbt.getListOrEmpty("Junctions");
         for (int i = 0; i < junctionList.size(); i++) {
             path.junctions.add(PathJunction.fromNbt(junctionList.getCompoundOrEmpty(i)));
         }
-        NbtList reverseList = nbt.getListOrEmpty("Reverses");
+        ListTag reverseList = nbt.getListOrEmpty("Reverses");
         for (int i = 0; i < reverseList.size(); i++) {
             path.reverses.add(PathReverse.fromNbt(reverseList.getCompoundOrEmpty(i)));
         }
@@ -408,7 +407,7 @@ public final class RailPath {
     public List<String> stationKeysWithin(BlockPos center, double maxDistanceSq) {
         List<String> keys = new ArrayList<>();
         for (PathStation station : this.stations) {
-            if (station.pos().getSquaredDistance(center) <= maxDistanceSq) {
+            if (station.pos().distSqr(center) <= maxDistanceSq) {
                 keys.add(stationKey(station));
             }
         }
@@ -428,7 +427,7 @@ public final class RailPath {
 
     public PathPoint sample(double s) {
         if (this.points.size() < 2) {
-            Vec3d only = this.points.isEmpty() ? Vec3d.ZERO : this.points.get(0);
+            Vec3 only = this.points.isEmpty() ? Vec3.ZERO : this.points.get(0);
             return new PathPoint(only, 0.0f, 0.0f);
         }
 
@@ -438,11 +437,11 @@ public final class RailPath {
         double segLength = this.cumulative[i + 1] - this.cumulative[i];
         double t = segLength > 1.0e-6 ? (clamped - this.cumulative[i]) / segLength : 0.0;
 
-        Vec3d p1 = this.points.get(i);
-        Vec3d p2 = this.points.get(i + 1);
+        Vec3 p1 = this.points.get(i);
+        Vec3 p2 = this.points.get(i + 1);
 
-        Vec3d pos = p1.add(p2.subtract(p1).multiply(t));
-        Vec3d dir = normalizeOr(p2.subtract(p1), new Vec3d(0, 0, 1));
+        Vec3 pos = p1.add(p2.subtract(p1).scale(t));
+        Vec3 dir = normalizeOr(p2.subtract(p1), new Vec3(0, 0, 1));
 
         float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
         double horizontal = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
@@ -450,13 +449,13 @@ public final class RailPath {
         return new PathPoint(pos, yaw, pitch);
     }
 
-    private static Vec3d normalizeOr(Vec3d v, Vec3d fallback) {
-        return v.lengthSquared() < 1.0e-9 ? fallback : v.normalize();
+    private static Vec3 normalizeOr(Vec3 v, Vec3 fallback) {
+        return v.lengthSqr() < 1.0e-9 ? fallback : v.normalize();
     }
 
     // Compass heading of travel at an arc as an all-caps "*BOUND" label, or empty when the path has no direction.
     public String headingName(double arc) {
-        Vec3d dir = directionAt(arc);
+        Vec3 dir = directionAt(arc);
         if (dir == null) {
             return "";
         }
@@ -466,7 +465,7 @@ public final class RailPath {
         return dir.z >= 0 ? "SOUTHBOUND" : "NORTHBOUND";
     }
 
-    private Vec3d directionAt(double s) {
+    private Vec3 directionAt(double s) {
         if (this.points.size() < 2) {
             return null;
         }
@@ -535,13 +534,13 @@ public final class RailPath {
     // Reads blocks for a walk, optionally refusing to touch chunks that are not loaded.
     private static final class Walk {
 
-        private final World world;
+        private final Level world;
 
         private final boolean strict;
 
         private boolean missed;
 
-        private Walk(World world, boolean strict) {
+        private Walk(Level world, boolean strict) {
             this.world = world;
             this.strict = strict;
         }
@@ -551,7 +550,7 @@ public final class RailPath {
         }
 
         private boolean chunkLoaded(int cx, int cz) {
-            if (!this.strict || this.world.getChunkManager().isChunkLoaded(cx, cz)) {
+            if (!this.strict || this.world.getChunkSource().hasChunk(cx, cz)) {
                 return true;
             }
             this.missed = true;
@@ -570,38 +569,38 @@ public final class RailPath {
     }
 
     // Walks the rails from a start block and bakes the path, loading chunks as needed.
-    public static RailPath build(World world, BlockPos start, Direction initialDir, int maxNodes) {
+    public static RailPath build(Level world, BlockPos start, Direction initialDir, int maxNodes) {
         return walkRails(new Walk(world, false), start, initialDir, maxNodes);
     }
 
     // Like build, but returns null instead of loading a chunk that is not loaded.
-    public static RailPath buildLoaded(World world, BlockPos start, Direction initialDir, int maxNodes) {
+    public static RailPath buildLoaded(Level world, BlockPos start, Direction initialDir, int maxNodes) {
         Walk walk = new Walk(world, true);
         RailPath path = walkRails(walk, start, initialDir, maxNodes);
         return walk.missed ? null : path;
     }
 
     private static RailPath walkRails(Walk walk, BlockPos start, Direction initialDir, int maxNodes) {
-        World world = walk.world;
-        List<Vec3d> points = new ArrayList<>();
+        Level world = walk.world;
+        List<Vec3> points = new ArrayList<>();
         List<BlockPos> nodes = new ArrayList<>();
         List<StationMark> marks = new ArrayList<>();
         List<BumpMark> bumpMarks = new ArrayList<>();
         List<Integer> junctionIndices = new ArrayList<>();
-        PathKey key = new PathKey(start.toImmutable(), initialDir);
+        PathKey key = new PathKey(start.immutable(), initialDir);
         RailShape startShape = railShape(walk, start);
         if (startShape == null) {
             return new RailPath(key, points, nodes, false, 0);
         }
 
-        points.add(centerPoint(start, startShape.isAscending()));
-        nodes.add(start.toImmutable());
+        points.add(centerPoint(start, startShape.isSlope()));
+        nodes.add(start.immutable());
         if (hasJunction(walk, start)) {
             junctionIndices.add(0);
         }
         Direction travel = pickExit(startShape, initialDir);
         Map<WalkState, Integer> stateIndex = new HashMap<>();
-        stateIndex.put(new WalkState(start.toImmutable(), travel), 0);
+        stateIndex.put(new WalkState(start.immutable(), travel), 0);
         BlockPos current = start;
         RailShape currentShape = startShape;
         boolean loop = false;
@@ -624,7 +623,7 @@ public final class RailPath {
                 exit = dot(conns[0], travel) >= dot(conns[1], travel) ? conns[0] : conns[1];
             }
 
-            WalkState walkState = new WalkState(next.toImmutable(), exit);
+            WalkState walkState = new WalkState(next.immutable(), exit);
             Integer seen = stateIndex.get(walkState);
             if (seen != null) {
                 loop = true;
@@ -632,8 +631,8 @@ public final class RailPath {
                 break;
             }
 
-            points.add(centerPoint(next, nextShape.isAscending()));
-            nodes.add(next.toImmutable());
+            points.add(centerPoint(next, nextShape.isSlope()));
+            nodes.add(next.immutable());
             if (hasJunction(walk, next)) {
                 junctionIndices.add(nodes.size() - 1);
             }
@@ -665,7 +664,7 @@ public final class RailPath {
     }
 
     private static boolean hasJunction(Walk walk, BlockPos node) {
-        return walk.loaded(node) && walk.world.getBlockEntity(node.down()) instanceof JunctionBlockEntity;
+        return walk.loaded(node) && walk.world.getBlockEntity(node.below()) instanceof JunctionBlockEntity;
     }
 
     // Node-index gap beyond which two hits on one marker count as separate passes of the track.
@@ -674,7 +673,7 @@ public final class RailPath {
     // Finds every marker near the track and binds one stop per pass of the track: the nearest node within each run of nearby indices.
     private static void scanMarks(Walk walk, List<BlockPos> nodes,
                                   List<StationMark> outStations, List<BumpMark> outBumps) {
-        World world = walk.world;
+        Level world = walk.world;
         int r = BUMP_H_RADIUS;
         Map<BlockPos, List<Integer>> nodeIndices = new HashMap<>();
         LongSet scanChunks = new LongOpenHashSet();
@@ -689,15 +688,15 @@ public final class RailPath {
         LongIterator it = scanChunks.iterator();
         while (it.hasNext()) {
             long chunk = it.nextLong();
-            int cx = ChunkPos.getPackedX(chunk);
-            int cz = ChunkPos.getPackedZ(chunk);
+            int cx = ChunkPos.getX(chunk);
+            int cz = ChunkPos.getZ(chunk);
             if (!walk.chunkLoaded(cx, cz)) {
                 continue;
             }
             BlockEntityScan.forEachInChunk(world, cx, cz, StationBlockEntity.class,
-                be -> collectHits(be.getPos(), nodes, nodeIndices, STATION_H_RADIUS, stationHits));
+                be -> collectHits(be.getBlockPos(), nodes, nodeIndices, STATION_H_RADIUS, stationHits));
             BlockEntityScan.forEachInChunk(world, cx, cz, SpeedBumpBlockEntity.class,
-                be -> collectHits(be.getPos(), nodes, nodeIndices, r, bumpHits));
+                be -> collectHits(be.getBlockPos(), nodes, nodeIndices, r, bumpHits));
         }
         stationHits.sort(MarkerHits.SCAN_ORDER);
         bumpHits.sort(MarkerHits.SCAN_ORDER);
@@ -728,15 +727,15 @@ public final class RailPath {
     }
 
     // Squared distance from a marker to the closest rail block of any track in its reach.
-    private static double nearestRailSq(World world, BlockPos marker, int hRadius) {
+    private static double nearestRailSq(Level world, BlockPos marker, int hRadius) {
         double best = Double.MAX_VALUE;
-        BlockPos.Mutable rail = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos rail = new BlockPos.MutableBlockPos();
         for (int dx = -hRadius; dx <= hRadius; dx++) {
             for (int dz = -hRadius; dz <= hRadius; dz++) {
                 for (int dy = -STATION_UP; dy <= STATION_DOWN; dy++) {
                     rail.set(marker.getX() + dx, marker.getY() + dy, marker.getZ() + dz);
-                    if (world.getBlockState(rail).getBlock() instanceof AbstractRailBlock) {
-                        best = Math.min(best, marker.getSquaredDistance(rail));
+                    if (world.getBlockState(rail).getBlock() instanceof BaseRailBlock) {
+                        best = Math.min(best, marker.distSqr(rail));
                     }
                 }
             }
@@ -749,7 +748,7 @@ public final class RailPath {
                                     int hRadius, List<MarkerHits> out) {
         List<double[]> hits = new ArrayList<>();
         int firstNode = Integer.MAX_VALUE;
-        BlockPos.Mutable rail = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos rail = new BlockPos.MutableBlockPos();
         for (int dx = -hRadius; dx <= hRadius; dx++) {
             for (int dz = -hRadius; dz <= hRadius; dz++) {
                 for (int dy = -STATION_UP; dy <= STATION_DOWN; dy++) {
@@ -758,14 +757,14 @@ public final class RailPath {
                         continue;
                     }
                     for (int i : indices) {
-                        hits.add(new double[]{i, marker.getSquaredDistance(nodes.get(i))});
+                        hits.add(new double[]{i, marker.distSqr(nodes.get(i))});
                         firstNode = Math.min(firstNode, i);
                     }
                 }
             }
         }
         if (!hits.isEmpty()) {
-            out.add(new MarkerHits(marker.toImmutable(), firstNode, hits));
+            out.add(new MarkerHits(marker.immutable(), firstNode, hits));
         }
     }
 
@@ -805,7 +804,7 @@ public final class RailPath {
 
     // Reads a station block's settings and nearest speaker into a mark bound to its nearest node.
     private static StationMark readStationMark(Walk walk, BlockPos best, int nodeIndex) {
-        World world = walk.world;
+        Level world = walk.world;
         int dwell = 100;
         boolean terminus = false;
         String name = "";
@@ -853,7 +852,7 @@ public final class RailPath {
 
     // The exit a junction block under this node dictates for a train arriving on the given heading, or null when it leaves that heading unrouted.
     private static Direction junctionExit(Walk walk, BlockPos node, Direction travel) {
-        BlockEntity be = walk.world.getBlockEntity(node.down());
+        BlockEntity be = walk.world.getBlockEntity(node.below());
         if (be instanceof JunctionBlockEntity junction) {
             return junction.getExit(travel);
         }
@@ -864,27 +863,27 @@ public final class RailPath {
         return walk.loaded(pos) ? railShape(walk.world, pos) : null;
     }
 
-    private static RailShape railShape(World world, BlockPos pos) {
+    private static RailShape railShape(Level world, BlockPos pos) {
         BlockState state = world.getBlockState(pos);
-        if (state.getBlock() instanceof AbstractRailBlock rail) {
-            return state.get(rail.getShapeProperty());
+        if (state.getBlock() instanceof BaseRailBlock rail) {
+            return state.getValue(rail.getShapeProperty());
         }
         return null;
     }
 
-    private static Vec3d centerPoint(BlockPos pos, boolean ascending) {
+    private static Vec3 centerPoint(BlockPos pos, boolean ascending) {
         double y = pos.getY() + (ascending ? 0.5 : 0.0625);
-        return new Vec3d(pos.getX() + 0.5, y, pos.getZ() + 0.5);
+        return new Vec3(pos.getX() + 0.5, y, pos.getZ() + 0.5);
     }
 
     private static BlockPos step(Walk walk, BlockPos current, RailShape shape, Direction travel) {
-        BlockPos horizontal = current.offset(travel);
+        BlockPos horizontal = current.relative(travel);
         BlockPos[] candidates = travel == ascendingUp(shape)
-            ? new BlockPos[]{horizontal.up(), horizontal, horizontal.down()}
-            : new BlockPos[]{horizontal, horizontal.down(), horizontal.up()};
+            ? new BlockPos[]{horizontal.above(), horizontal, horizontal.below()}
+            : new BlockPos[]{horizontal, horizontal.below(), horizontal.above()};
 
         for (BlockPos candidate : candidates) {
-            if (walk.loaded(candidate) && AbstractRailBlock.isRail(walk.world, candidate)) {
+            if (walk.loaded(candidate) && BaseRailBlock.isRail(walk.world, candidate)) {
                 return candidate;
             }
         }
@@ -902,7 +901,7 @@ public final class RailPath {
     }
 
     private static double dot(Direction a, Direction b) {
-        return a.getOffsetX() * b.getOffsetX() + a.getOffsetZ() * b.getOffsetZ();
+        return a.getStepX() * b.getStepX() + a.getStepZ() * b.getStepZ();
     }
 
     private static Direction ascendingUp(RailShape shape) {

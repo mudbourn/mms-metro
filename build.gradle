@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.17.20'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -21,24 +21,20 @@ loom {
     }
 }
 
-repositories {
-    maven {
-        url = "https://maven.squiddev.cc"
-        content {
-            includeGroup("cc.tweaked")
-        }
+configurations {
+    runtimeMods {
+        transitive = false
     }
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-
-    modCompileOnly "cc.tweaked:cc-tweaked-${project.minecraft_version}-fabric-api:${project.cc_tweaked_version}"
-    modLocalRuntime "cc.tweaked:cc-tweaked-${project.minecraft_version}-fabric:${project.cc_tweaked_version}"
+    // CC: Tweaked ships its API inside the mod jar, so one file serves compile and run.
+    compileOnly files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
+    runtimeMods files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
 }
 
 processResources {
@@ -50,22 +46,35 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = 25
 }
 
 java {
     withSourcesJar()
 
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
-
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
     from("LICENSE") {
         rename { "${it}_${project.archives_base_name}" }
+    }
+}
+
+// Copies the optional runtime mods into the dev run's mods folder.
+tasks.register("syncRuntimeMods") {
+    inputs.files(configurations.runtimeMods)
+    doLast {
+        copy {
+            from configurations.runtimeMods
+            into file("run/mods")
+        }
+    }
+}
+
+["runClient", "runServer"].each { runName ->
+    tasks.named(runName) {
+        dependsOn "syncRuntimeMods"
     }
 }

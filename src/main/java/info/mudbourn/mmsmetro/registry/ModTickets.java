@@ -1,22 +1,22 @@
 package info.mudbourn.mmsmetro.registry;
 
 import info.mudbourn.mmsmetro.MmsMetro;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.server.world.ChunkTicketType;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.TicketType;
 
 // Registers the mod's chunk ticket types.
 public final class ModTickets {
 
     // Keeps the chunks a train occupies loaded; never serialized.
-    public static ChunkTicketType TRAIN;
+    public static TicketType TRAIN;
 
     public static void register() {
         TRAIN = Registry.register(
-            Registries.TICKET_TYPE,
-            Identifier.of(MmsMetro.MOD_ID, "train"),
-            new ChunkTicketType(ChunkTicketType.NO_EXPIRATION, ChunkTicketType.FOR_LOADING | ChunkTicketType.FOR_SIMULATION)
+            BuiltInRegistries.TICKET_TYPE,
+            Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "train"),
+            new TicketType(TicketType.NO_TIMEOUT, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION)
         );
     }
 }

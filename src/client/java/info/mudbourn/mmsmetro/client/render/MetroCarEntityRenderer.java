@@ -1,39 +1,39 @@
 package info.mudbourn.mmsmetro.client.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import info.mudbourn.mmsmetro.entity.MetroCarEntity;
-import net.minecraft.client.render.Frustum;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.command.OrderedRenderCommandQueue;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.EntityRendererFactory;
-import net.minecraft.client.render.entity.model.EntityModelLayers;
-import net.minecraft.client.render.entity.model.MinecartEntityModel;
-import net.minecraft.client.render.entity.state.MinecartEntityRenderState;
-import net.minecraft.client.render.state.CameraRenderState;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.RotationAxis;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.model.object.cart.MinecartModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.state.MinecartRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.Identifier;
 
 // Draws a metro car with the vanilla minecart model, posed from our own yaw and pitch.
 public class MetroCarEntityRenderer extends EntityRenderer<MetroCarEntity, MetroCarEntityRenderer.State> {
 
-    private static final Identifier TEXTURE = Identifier.ofVanilla("textures/entity/minecart.png");
+    private static final Identifier TEXTURE = Identifier.withDefaultNamespace("textures/entity/minecart/minecart.png");
 
     // Opaque white, the neutral tint that leaves the texture unchanged.
     private static final int WHITE = 0xFFFFFFFF;
 
-    private final MinecartEntityModel model;
+    private final MinecartModel model;
 
-    public MetroCarEntityRenderer(EntityRendererFactory.Context ctx) {
+    public MetroCarEntityRenderer(EntityRendererProvider.Context ctx) {
         super(ctx);
 
         this.shadowRadius = 0.7f;
-        this.model = new MinecartEntityModel(ctx.getPart(EntityModelLayers.MINECART));
+        this.model = new MinecartModel(ctx.bakeLayer(ModelLayers.MINECART));
     }
 
     // Never frustum-cull a car; it is teleport-driven, so its cull box can lag the body a frame and blink a mid-train car out while it sits in full view.
     @Override
-    public boolean shouldRender(MetroCarEntity entity, Frustum frustum, double cameraX, double cameraY, double cameraZ) {
+    public boolean shouldRender(MetroCarEntity entity, Frustum frustum, double cameraX, double cameraY, double cameraZ, float partialTick) {
         return true;
     }
 
@@ -43,8 +43,8 @@ public class MetroCarEntityRenderer extends EntityRenderer<MetroCarEntity, Metro
     }
 
     @Override
-    public void updateRenderState(MetroCarEntity entity, State state, float tickDelta) {
-        super.updateRenderState(entity, state, tickDelta);
+    public void extractRenderState(MetroCarEntity entity, State state, float tickDelta) {
+        super.extractRenderState(entity, state, tickDelta);
         state.lerpedYaw = entity.getLerpedPathYaw(tickDelta);
         state.lerpedPitch = entity.getLerpedPathPitch(tickDelta);
         // Tint the car by its line colour, falling back to an untinted white when none is set.
@@ -53,13 +53,13 @@ public class MetroCarEntityRenderer extends EntityRenderer<MetroCarEntity, Metro
     }
 
     @Override
-    public void render(State state, MatrixStack matrices, OrderedRenderCommandQueue queue, CameraRenderState camera) {
-        super.render(state, matrices, queue, camera);
+    public void submit(State state, PoseStack matrices, SubmitNodeCollector queue, CameraRenderState camera) {
+        super.submit(state, matrices, queue, camera);
 
-        matrices.push();
+        matrices.pushPose();
         // Orient about the rail pivot, lift the body onto it, then flip into the model's coordinate space.
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(90.0f - state.lerpedYaw));
-        matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(state.lerpedPitch));
+        matrices.rotateDegrees(Axis.YP, 90.0f - state.lerpedYaw);
+        matrices.rotateDegrees(Axis.ZP, state.lerpedPitch);
         matrices.translate(0.0f, 0.375f, 0.0f);
         matrices.scale(-1.0f, -1.0f, 1.0f);
 
@@ -67,19 +67,20 @@ public class MetroCarEntityRenderer extends EntityRenderer<MetroCarEntity, Metro
             this.model,
             state,
             matrices,
-            this.model.getLayer(TEXTURE),
-            state.light,
-            OverlayTexture.DEFAULT_UV,
+            this.model.renderType(TEXTURE),
+            state.lightCoords,
+            OverlayTexture.NO_OVERLAY,
             state.tintColor,
             null,
-            state.outlineColor,
-            null
+            state.outlineColor
         );
 
-        matrices.pop();
+        matrices.popPose();
     }
 
-    public static class State extends MinecartEntityRenderState {
+    public static class State extends MinecartRenderState {
+        public float lerpedYaw;
+        public float lerpedPitch;
         public int tintColor = WHITE;
     }
 }

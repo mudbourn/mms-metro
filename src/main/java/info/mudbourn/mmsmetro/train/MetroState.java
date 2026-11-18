@@ -10,21 +10,21 @@ import info.mudbourn.mmsmetro.path.PathKey;
 import info.mudbourn.mmsmetro.path.PathReverse;
 import info.mudbourn.mmsmetro.path.PathStation;
 import info.mudbourn.mmsmetro.path.RailPath;
-import net.minecraft.block.AbstractRailBlock;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.datafixer.DataFixTypes;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateType;
-import net.minecraft.world.World;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -39,12 +39,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // The saved trains of one world: baked paths shared by trains, and the trains themselves.
-public final class MetroState extends PersistentState {
+public final class MetroState extends SavedData {
 
-    private static final Codec<MetroState> CODEC = NbtCompound.CODEC.xmap(MetroState::fromNbt, MetroState::toNbt);
+    private static final Codec<MetroState> CODEC = CompoundTag.CODEC.xmap(MetroState::fromNbt, MetroState::toNbt);
 
     // Saved state types per dimension, since every dimension shares the overworld's state manager.
-    private static final Map<RegistryKey<World>, PersistentStateType<MetroState>> TYPES = new HashMap<>();
+    private static final Map<ResourceKey<Level>, SavedDataType<MetroState>> TYPES = new HashMap<>();
 
     // Most paths baked by one request, so a pathological network cannot bake forever.
     private static final int BAKE_LIMIT = 32;
@@ -61,20 +61,20 @@ public final class MetroState extends PersistentState {
 
     private final Set<PathKey> dirty = new LinkedHashSet<>();
 
-    private ServerWorld world;
+    private ServerLevel world;
 
     private long lastRebakeTick;
 
     // The world's state, bound to the world so its trains can read it.
-    public static MetroState of(ServerWorld world) {
-        MetroState state = world.getPersistentStateManager().getOrCreate(type(world));
+    public static MetroState of(ServerLevel world) {
+        MetroState state = world.getDataStorage().computeIfAbsent(type(world));
         state.bind(world);
         return state;
     }
 
     // The world's state if one exists already, else null.
-    static MetroState peek(ServerWorld world) {
-        MetroState state = world.getPersistentStateManager().get(type(world));
+    static MetroState peek(ServerLevel world) {
+        MetroState state = world.getDataStorage().get(type(world));
         if (state != null) {
             state.bind(world);
         }
@@ -82,16 +82,16 @@ public final class MetroState extends PersistentState {
     }
 
     // The state type of a world's dimension, keeping the original id for the overworld.
-    private static PersistentStateType<MetroState> type(ServerWorld world) {
-        return TYPES.computeIfAbsent(world.getRegistryKey(), key -> new PersistentStateType<>(
-            key == World.OVERWORLD ? "mms_metro_trains" : "mms_metro_trains_" + key.getValue().toUnderscoreSeparatedString(),
+    private static SavedDataType<MetroState> type(ServerLevel world) {
+        return TYPES.computeIfAbsent(world.dimension(), key -> new SavedDataType<>(
+            Identifier.withDefaultNamespace(key == Level.OVERWORLD ? "mms_metro_trains" : "mms_metro_trains_" + key.identifier().toDebugFileName()),
             MetroState::new,
             CODEC,
             DataFixTypes.SAVED_DATA_COMMAND_STORAGE
         ));
     }
 
-    private void bind(ServerWorld bound) {
+    private void bind(ServerLevel bound) {
         if (this.world == bound) {
             return;
         }
@@ -103,32 +103,32 @@ public final class MetroState extends PersistentState {
 
     // Moves each train of the overworld file whose origin rail is absent there but present in exactly one other dimension into that dimension.
     static void migrateStrays(MinecraftServer server) {
-        ServerWorld overworld = server.getOverworld();
+        ServerLevel overworld = server.overworld();
         MetroState home = of(overworld);
         for (Consist train : new ArrayList<>(home.trains.values())) {
             BlockPos origin = train.path().key().origin();
-            if (AbstractRailBlock.isRail(overworld, origin)) {
+            if (BaseRailBlock.isRail(overworld, origin)) {
                 continue;
             }
-            List<ServerWorld> owners = new ArrayList<>();
-            for (ServerWorld world : server.getWorlds()) {
-                if (world != overworld && AbstractRailBlock.isRail(world, origin)) {
+            List<ServerLevel> owners = new ArrayList<>();
+            for (ServerLevel world : server.getAllLevels()) {
+                if (world != overworld && BaseRailBlock.isRail(world, origin)) {
                     owners.add(world);
                 }
             }
             if (owners.size() != 1) {
                 continue;
             }
-            ServerWorld target = owners.get(0);
+            ServerLevel target = owners.get(0);
             home.trains.remove(train.id());
             train.discardViews();
             MetroState destination = of(target);
             destination.paths.putIfAbsent(train.path().key(), train.path());
             destination.addTrain(train);
-            MmsMetro.LOGGER.info("Moved train {} from the overworld file to {}", train.id(), target.getRegistryKey().getValue());
+            MmsMetro.LOGGER.info("Moved train {} from the overworld file to {}", train.id(), target.dimension().identifier());
         }
         home.collectPaths();
-        home.markDirty();
+        home.setDirty();
     }
 
     public Collection<Consist> trains() {
@@ -147,7 +147,7 @@ public final class MetroState extends PersistentState {
     void addTrain(Consist train) {
         train.attach(this.world, this);
         this.trains.put(train.id(), train);
-        markDirty();
+        setDirty();
     }
 
     // Drops a train and its views, returning false when it was not present.
@@ -158,7 +158,7 @@ public final class MetroState extends PersistentState {
         }
         train.discardViews();
         collectPaths();
-        markDirty();
+        setDirty();
         return true;
     }
 
@@ -170,7 +170,7 @@ public final class MetroState extends PersistentState {
         }
         this.trains.clear();
         collectPaths();
-        markDirty();
+        setDirty();
         return count;
     }
 
@@ -222,17 +222,17 @@ public final class MetroState extends PersistentState {
                 queue.add(reverse.key());
             }
         }
-        markDirty();
+        setDirty();
         return this.paths.get(first);
     }
 
     // Marks every path running through the chunk of a position for the next rebake.
-    public static void markPathsDirty(ServerWorld world, BlockPos pos) {
+    public static void markPathsDirty(ServerLevel world, BlockPos pos) {
         MetroState state = peek(world);
         if (state == null) {
             return;
         }
-        long chunk = ChunkPos.toLong(pos);
+        long chunk = ChunkPos.pack(pos);
         for (RailPath path : state.paths.values()) {
             if (path.chunks().contains(chunk)) {
                 state.dirty.add(path.key());
@@ -241,20 +241,20 @@ public final class MetroState extends PersistentState {
     }
 
     // Marks paths dirty when a block that shapes them changes.
-    public static void onBlockChanged(ServerWorld world, BlockPos pos, BlockState oldState, BlockState newState) {
+    public static void onBlockChanged(ServerLevel world, BlockPos pos, BlockState oldState, BlockState newState) {
         if (!isTrackBlock(oldState.getBlock()) && !isTrackBlock(newState.getBlock())) {
             return;
         }
         if (oldState.getBlock() == newState.getBlock()
-            && oldState.getBlock() instanceof AbstractRailBlock rail
-            && oldState.get(rail.getShapeProperty()) == newState.get(rail.getShapeProperty())) {
+            && oldState.getBlock() instanceof BaseRailBlock rail
+            && oldState.getValue(rail.getShapeProperty()) == newState.getValue(rail.getShapeProperty())) {
             return;
         }
         markPathsDirty(world, pos);
     }
 
     private static boolean isTrackBlock(Block block) {
-        return block instanceof AbstractRailBlock
+        return block instanceof BaseRailBlock
             || block instanceof StationBlock
             || block instanceof SpeedBumpBlock
             || block instanceof SpeakerBlock
@@ -281,7 +281,7 @@ public final class MetroState extends PersistentState {
 
     // Rebakes dirty paths once the interval since the last rebake has passed.
     void rebakeIfDue() {
-        long now = this.world.getTime();
+        long now = this.world.getGameTime();
         if (this.dirty.isEmpty() || now - this.lastRebakeTick < REBAKE_INTERVAL) {
             return;
         }
@@ -290,14 +290,14 @@ public final class MetroState extends PersistentState {
 
     // Rebakes every dirty path now; a loaded-only rebake leaves a path dirty when it meets an unloaded chunk.
     void rebakeDirty(boolean loadedOnly) {
-        this.lastRebakeTick = this.world.getTime();
+        this.lastRebakeTick = this.world.getGameTime();
         List<PathKey> keys = new ArrayList<>(this.dirty);
         this.dirty.clear();
         for (PathKey key : keys) {
             rebake(key, loadedOnly);
         }
         collectPaths();
-        markDirty();
+        setDirty();
     }
 
     private void rebake(PathKey key, boolean loadedOnly) {
@@ -379,14 +379,14 @@ public final class MetroState extends PersistentState {
         this.dirty.retainAll(keep);
     }
 
-    private NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        NbtList pathList = new NbtList();
+    private CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        ListTag pathList = new ListTag();
         for (RailPath path : this.paths.values()) {
             pathList.add(path.toNbt());
         }
         nbt.put("Paths", pathList);
-        NbtList trainList = new NbtList();
+        ListTag trainList = new ListTag();
         for (Consist train : this.trains.values()) {
             trainList.add(train.toNbt());
         }
@@ -394,23 +394,23 @@ public final class MetroState extends PersistentState {
         return nbt;
     }
 
-    private static MetroState fromNbt(NbtCompound nbt) {
+    private static MetroState fromNbt(CompoundTag nbt) {
         MetroState state = new MetroState();
-        NbtList pathList = nbt.getListOrEmpty("Paths");
+        ListTag pathList = nbt.getListOrEmpty("Paths");
         for (int i = 0; i < pathList.size(); i++) {
             RailPath path = RailPath.fromNbt(pathList.getCompoundOrEmpty(i));
             state.paths.put(path.key(), path);
         }
-        NbtList trainList = nbt.getListOrEmpty("Trains");
+        ListTag trainList = nbt.getListOrEmpty("Trains");
         for (int i = 0; i < trainList.size(); i++) {
-            NbtCompound trainNbt = trainList.getCompoundOrEmpty(i);
+            CompoundTag trainNbt = trainList.getCompoundOrEmpty(i);
             RailPath path = state.paths.get(PathKey.fromNbt(trainNbt.getCompoundOrEmpty("Path")));
             if (path == null) {
                 MmsMetro.LOGGER.warn("Dropping a saved train whose path is missing");
                 continue;
             }
             try {
-                UUID id = UUID.fromString(trainNbt.getString("Id", ""));
+                UUID id = UUID.fromString(trainNbt.getStringOr("Id", ""));
                 state.trains.put(id, Consist.fromNbt(trainNbt, id, MmsMetro.config(), path));
             } catch (IllegalArgumentException e) {
                 MmsMetro.LOGGER.warn("Dropping a saved train with a bad id");

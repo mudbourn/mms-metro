@@ -3,8 +3,7 @@ package info.mudbourn.mmsmetro.client.compat;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.entity.MetroCarEntity;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.entity.Entity;
-
+import net.minecraft.world.entity.Entity;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.function.Function;
