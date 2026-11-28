@@ -65,6 +65,9 @@ public final class MetroState extends SavedData {
 
     private long lastRebakeTick;
 
+    // Whether migrateStrays has already run on this overworld file.
+    private boolean straysMigrated;
+
     // The world's state, bound to the world so its trains can read it.
     public static MetroState of(ServerLevel world) {
         MetroState state = world.getDataStorage().computeIfAbsent(type(world));
@@ -105,6 +108,9 @@ public final class MetroState extends SavedData {
     static void migrateStrays(MinecraftServer server) {
         ServerLevel overworld = server.overworld();
         MetroState home = of(overworld);
+        if (home.straysMigrated) {
+            return;
+        }
         for (Consist train : new ArrayList<>(home.trains.values())) {
             BlockPos origin = train.path().key().origin();
             if (BaseRailBlock.isRail(overworld, origin)) {
@@ -128,6 +134,7 @@ public final class MetroState extends SavedData {
             MmsMetro.LOGGER.info("Moved train {} from the overworld file to {}", train.id(), target.dimension().identifier());
         }
         home.collectPaths();
+        home.straysMigrated = true;
         home.setDirty();
     }
 
@@ -391,11 +398,15 @@ public final class MetroState extends SavedData {
             trainList.add(train.toNbt());
         }
         nbt.put("Trains", trainList);
+        if (this.straysMigrated) {
+            nbt.putBoolean("StraysMigrated", true);
+        }
         return nbt;
     }
 
     private static MetroState fromNbt(CompoundTag nbt) {
         MetroState state = new MetroState();
+        state.straysMigrated = nbt.getBooleanOr("StraysMigrated", false);
         ListTag pathList = nbt.getListOrEmpty("Paths");
         for (int i = 0; i < pathList.size(); i++) {
             RailPath path = RailPath.fromNbt(pathList.getCompoundOrEmpty(i));

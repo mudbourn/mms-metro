@@ -10,7 +10,10 @@ import java.util.Map;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerBlockEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.LevelChunk;
+import org.jspecify.annotations.Nullable;
 
 // CC:Tweaked integration, only loaded when that mod is present.
 public final class MetroComputerCraft {
@@ -34,6 +37,12 @@ public final class MetroComputerCraft {
         ServerTickEvents.END_LEVEL_TICK.register(MetroComputerCraft::notifyLoaded);
     }
 
+    // The station block entity at pos when its chunk is already loaded, read without loading or waiting for the chunk.
+    static @Nullable StationBlockEntity loadedStation(ServerLevel world, BlockPos pos) {
+        LevelChunk chunk = world.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
+        return chunk != null && chunk.getBlockEntity(pos) instanceof StationBlockEntity station ? station : null;
+    }
+
     // Pokes the neighbours of freshly loaded stations so computers re-attach the peripheral without a reboot.
     private static void notifyLoaded(ServerLevel world) {
         List<BlockPos> loaded = PENDING.remove(world);
@@ -41,7 +50,7 @@ public final class MetroComputerCraft {
             return;
         }
         for (BlockPos pos : loaded) {
-            if (world.hasChunkAt(pos) && world.getBlockEntity(pos) instanceof StationBlockEntity) {
+            if (loadedStation(world, pos) != null) {
                 world.updateNeighborsAt(pos, world.getBlockState(pos).getBlock());
             }
         }

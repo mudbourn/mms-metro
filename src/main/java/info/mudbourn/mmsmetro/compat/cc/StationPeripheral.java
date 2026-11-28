@@ -30,7 +30,8 @@ public final class StationPeripheral implements IPeripheral {
 
     // The live station block entity at this position, so a reloaded or replaced one is picked up.
     private StationBlockEntity station() throws LuaException {
-        if (this.world.hasChunkAt(this.pos) && this.world.getBlockEntity(this.pos) instanceof StationBlockEntity station) {
+        StationBlockEntity station = MetroComputerCraft.loadedStation(this.world, this.pos);
+        if (station != null) {
             return station;
         }
         throw new LuaException("Station is not loaded");
