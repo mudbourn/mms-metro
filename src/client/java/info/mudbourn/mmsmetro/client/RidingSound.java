@@ -20,7 +20,14 @@ public class RidingSound extends AbstractTickableSoundInstance {
     private static final float MIN_PITCH = 0.8f;
     private static final float MAX_PITCH = 1.1f;
 
+    // Quietest volume worth starting the loop at.
+    private static final float START_VOLUME = 0.01f;
+    // Silent ticks before the loop stops itself.
+    private static final int SILENT_STOP = 20;
+
     private static RidingSound current;
+
+    private int silentTicks;
 
     private final LocalPlayer player;
     private final MetroCarEntity car;
@@ -36,7 +43,7 @@ public class RidingSound extends AbstractTickableSoundInstance {
         this.attenuation = SoundInstance.Attenuation.NONE;
     }
 
-    // Starts the cabin loop when the local player boards a metro car.
+    // Starts the cabin loop while the local player rides a moving metro car, at its audible volume so sound mods that drop silent sounds keep it.
     public static void tick(Minecraft client) {
         LocalPlayer player = client.player;
         if (player == null || !(player.getVehicle() instanceof MetroCarEntity car)) {
@@ -45,13 +52,12 @@ public class RidingSound extends AbstractTickableSoundInstance {
         if (current != null && !current.isStopped() && current.car == car) {
             return;
         }
-        current = new RidingSound(player, car);
-        client.getSoundManager().play(current);
-    }
-
-    @Override
-    public boolean canStartSilent() {
-        return true;
+        RidingSound sound = new RidingSound(player, car);
+        sound.tick();
+        if (sound.volume >= START_VOLUME) {
+            current = sound;
+            client.getSoundManager().play(sound);
+        }
     }
 
     @Override
@@ -63,6 +69,10 @@ public class RidingSound extends AbstractTickableSoundInstance {
         float ratio = Mth.clamp(this.car.getSpeed() / topSpeed(), 0.0f, 1.0f);
         this.volume = ratio * MAX_VOLUME;
         this.pitch = Mth.lerp(ratio, MIN_PITCH, MAX_PITCH);
+        this.silentTicks = this.volume < START_VOLUME ? this.silentTicks + 1 : 0;
+        if (this.silentTicks > SILENT_STOP) {
+            stop();
+        }
     }
 
     // The train's top speed, at which the loop reaches full volume and pitch.
