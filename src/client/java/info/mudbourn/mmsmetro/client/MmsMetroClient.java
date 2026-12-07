@@ -6,9 +6,11 @@ import info.mudbourn.mmsmetro.client.render.MetroCarEntityRenderer;
 import info.mudbourn.mmsmetro.client.screen.BumpEditScreen;
 import info.mudbourn.mmsmetro.client.screen.JunctionEditScreen;
 import info.mudbourn.mmsmetro.client.screen.StationEditScreen;
+import info.mudbourn.mmsmetro.entity.MetroCarEntity;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import info.mudbourn.mmsmetro.registry.ModEntities;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -30,6 +32,16 @@ public class MmsMetroClient implements ClientModInitializer {
 
         // Exempts metro cars from EntityCulling as soon as that mod's instance exists, so a rider never has to edit its config.
         ClientTickEvents.END_CLIENT_TICK.register(client -> EntityCullingCompat.tryRegister());
+
+        // Gives each car that appears on the client its own rolling loop.
+        ClientEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof MetroCarEntity car) {
+                Minecraft.getInstance().getSoundManager().play(new RollingSound(car));
+            }
+        });
+
+        // Starts the cabin loop for a player who boards a metro car.
+        ClientTickEvents.END_CLIENT_TICK.register(RidingSound::tick);
 
         // Reports trains near the player whose cars look broken so the server redraws them.
         ClientTickEvents.END_CLIENT_TICK.register(TrainCheck::tick);

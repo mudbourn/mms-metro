@@ -38,7 +38,7 @@ public class SpeedBumpBlock extends BaseEntityBlock {
         }
         if (player instanceof ServerPlayer serverPlayer
             && world.getBlockEntity(pos) instanceof SpeedBumpBlockEntity bump) {
-            MetroNetworking.openBump(serverPlayer, pos, bump.getDirection(), bump.getStationKey());
+            MetroNetworking.openBump(serverPlayer, pos, bump.getStationKey());
         }
         return InteractionResult.SUCCESS;
     }

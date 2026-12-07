@@ -21,10 +21,7 @@ public final class MetroConfig {
     // Change in speed per tick while accelerating or braking.
     public double acceleration = 0.02;
 
-    // Gap between car centers in blocks, measured along the track.
-    public double carSpacing = 3.0;
-
-    // Number of cars a spawner creates, including the lead.
+    // Number of cars a spawner creates, counting the pilot and tail furnace cars.
     public int carsPerTrain = 3;
 
     // Ticks a train holds at a station before departing (200 = 10 seconds).
@@ -33,9 +30,14 @@ public final class MetroConfig {
     // Gap in blocks a train keeps behind the train ahead when held.
     public double headway = 12.0;
 
+    // Cars in a train: the configured count, at least the pilot and the tail.
+    public int trainCars() {
+        return Math.max(2, this.carsPerTrain);
+    }
+
     // Every settable key, for command autocomplete and validation.
     public static final java.util.List<String> KEYS = java.util.List.of(
-        "maxSpeed", "acceleration", "carSpacing", "carsPerTrain",
+        "maxSpeed", "acceleration", "carsPerTrain",
         "dwellTicks", "headway");
 
     // Applies a value to a named field and saves, returning false for an unknown key or a bad value.
@@ -44,7 +46,6 @@ public final class MetroConfig {
             switch (key) {
                 case "maxSpeed" -> this.maxSpeed = Double.parseDouble(value);
                 case "acceleration" -> this.acceleration = Double.parseDouble(value);
-                case "carSpacing" -> this.carSpacing = Double.parseDouble(value);
                 case "carsPerTrain" -> this.carsPerTrain = Integer.parseInt(value);
                 case "dwellTicks" -> this.dwellTicks = Integer.parseInt(value);
                 case "headway" -> this.headway = Double.parseDouble(value);
@@ -63,7 +64,6 @@ public final class MetroConfig {
     public String describe() {
         return "maxSpeed=" + maxSpeed
             + ", acceleration=" + acceleration
-            + ", carSpacing=" + carSpacing
             + ", carsPerTrain=" + carsPerTrain
             + ", dwellTicks=" + dwellTicks
             + ", headway=" + headway;

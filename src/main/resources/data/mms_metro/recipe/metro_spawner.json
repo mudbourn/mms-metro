@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "N": "minecraft:iron_nugget"
+  },
+  "pattern": [
+    " A",
+    "N ",
+    "N "
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:metro_spawner"
+  }
+}

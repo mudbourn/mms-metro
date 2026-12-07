@@ -1,8 +1,10 @@
 package info.mudbourn.mmsmetro.entity;
 
+import info.mudbourn.mmsmetro.train.ConsistManager;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -75,6 +77,34 @@ public class MetroCarEntity extends Entity {
     private static final EntityDataAccessor<String> CONSIST_ID =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.STRING);
 
+    // True for the furnace car of a train.
+    private static final EntityDataAccessor<Boolean> FURNACE =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
+
+    // True while the furnace car burns fuel.
+    private static final EntityDataAccessor<Boolean> FURNACE_LIT =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
+
+    // True on every car of a train whose furnace burns fuel, so the train glows.
+    private static final EntityDataAccessor<Boolean> TRAIN_LIT =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
+
+    // True when the car body faces against the path, after the train turned around.
+    private static final EntityDataAccessor<Boolean> FLIPPED =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
+
+    // Train speed in blocks per tick, for the speedometer.
+    private static final EntityDataAccessor<Float> SPEED =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
+
+    // Top speed of the train in blocks per tick, from the server config, for the speedometer.
+    private static final EntityDataAccessor<Float> MAX_SPEED =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
+
+    // True when the car shows its line colour instead of plain white.
+    private static final EntityDataAccessor<Boolean> TINTED =
+        SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
+
     // Path position carried through the DataTracker, which the client drives the body from.
     private static final EntityDataAccessor<Float> POS_X =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
@@ -126,6 +156,13 @@ public class MetroCarEntity extends Entity {
         builder.define(HUD_ARRIVING, false);
         builder.define(HUD_STALL, "");
         builder.define(CONSIST_ID, "");
+        builder.define(FURNACE, false);
+        builder.define(FURNACE_LIT, false);
+        builder.define(TRAIN_LIT, false);
+        builder.define(FLIPPED, false);
+        builder.define(SPEED, 0.0f);
+        builder.define(MAX_SPEED, 0.0f);
+        builder.define(TINTED, false);
         builder.define(POS_X, 0.0f);
         builder.define(POS_Y, 0.0f);
         builder.define(POS_Z, 0.0f);
@@ -233,6 +270,78 @@ public class MetroCarEntity extends Entity {
         }
     }
 
+    public boolean isFurnace() {
+        return this.entityData.get(FURNACE);
+    }
+
+    public void setFurnace(boolean value) {
+        if (this.entityData.get(FURNACE) != value) {
+            this.entityData.set(FURNACE, value);
+        }
+    }
+
+    public boolean isTrainLit() {
+        return this.entityData.get(TRAIN_LIT);
+    }
+
+    public void setTrainLit(boolean value) {
+        if (this.entityData.get(TRAIN_LIT) != value) {
+            this.entityData.set(TRAIN_LIT, value);
+        }
+    }
+
+    public boolean isFlipped() {
+        return this.entityData.get(FLIPPED);
+    }
+
+    public void setFlipped(boolean value) {
+        if (this.entityData.get(FLIPPED) != value) {
+            this.entityData.set(FLIPPED, value);
+        }
+    }
+
+    public boolean isFurnaceLit() {
+        return this.entityData.get(FURNACE_LIT);
+    }
+
+    public void setFurnaceLit(boolean value) {
+        if (this.entityData.get(FURNACE_LIT) != value) {
+            this.entityData.set(FURNACE_LIT, value);
+        }
+    }
+
+    // Train speed in blocks per tick.
+    public float getSpeed() {
+        return this.entityData.get(SPEED);
+    }
+
+    public void setSpeed(float value) {
+        if (this.entityData.get(SPEED) != value) {
+            this.entityData.set(SPEED, value);
+        }
+    }
+
+    // Top speed of the train in blocks per tick.
+    public float getMaxSpeed() {
+        return this.entityData.get(MAX_SPEED);
+    }
+
+    public void setMaxSpeed(float value) {
+        if (this.entityData.get(MAX_SPEED) != value) {
+            this.entityData.set(MAX_SPEED, value);
+        }
+    }
+
+    public boolean isTinted() {
+        return this.entityData.get(TINTED);
+    }
+
+    public void setTinted(boolean value) {
+        if (this.entityData.get(TINTED) != value) {
+            this.entityData.set(TINTED, value);
+        }
+    }
+
     public float getArcLength() {
         return this.entityData.get(ARC_LENGTH);
     }
@@ -270,6 +379,13 @@ public class MetroCarEntity extends Entity {
         return Mth.lerp(tickDelta, this.prevPathPitch, this.getPathPitch());
     }
 
+    // Height of the chimney top above the car origin.
+    private static final double CHIMNEY_TOP = 1.5;
+    // One-in-N chance of a smoke puff per tick.
+    private static final int CHIMNEY_SMOKE_ODDS = 4;
+    // Upward speed of a smoke puff.
+    private static final double CHIMNEY_SMOKE_RISE = 0.03;
+
     @Override
     public void tick() {
         super.tick();
@@ -277,9 +393,25 @@ public class MetroCarEntity extends Entity {
             snapOnDiscontinuity();
             this.moveOrInterpolateTo(trackedPos(), this.getYRot(), this.getXRot());
             this.getInterpolation().interpolate();
+            emitSmoke();
         }
         this.prevPathYaw = this.getPathYaw();
         this.prevPathPitch = this.getPathPitch();
+    }
+
+    // Puffs campfire-style smoke from the chimney top while the furnace burns.
+    private void emitSmoke() {
+        if (!this.isFurnaceLit() || this.random.nextInt(CHIMNEY_SMOKE_ODDS) != 0) {
+            return;
+        }
+        this.level().addParticle(
+            ParticleTypes.CAMPFIRE_COSY_SMOKE,
+            this.getX(),
+            this.getY() + CHIMNEY_TOP,
+            this.getZ(),
+            0.0,
+            CHIMNEY_SMOKE_RISE,
+            0.0);
     }
 
     // Clears the interpolator and orientation baseline when the arc jumps.
@@ -392,21 +524,27 @@ public class MetroCarEntity extends Entity {
         return false;
     }
 
-    // Seat slots as {forward, lateral} offsets in blocks, centre outward.
+    // Seat slots as {forward, lateral} offsets in blocks, back row against the rear wall first.
     private static final double[][] SEAT_SLOTS = {
-        {0.0, 0.0},
-        {-0.5, -0.25}, {-0.5, 0.25},
-        {0.5, -0.25}, {0.5, 0.25},
+        {-0.3, 0.0},
+        {-0.3, -0.3}, {-0.3, 0.3},
+        {0.2, -0.3}, {0.2, 0.3},
     };
     private static final int MAX_PASSENGERS = SEAT_SLOTS.length;
-    private static final double SEAT_HEIGHT = 0.1;
+    private static final double SEAT_HEIGHT = 0.35;
+
+    // Widest angle in degrees a rider can turn their head away from the way the car faces.
+    private static final float HEAD_TURN = 105.0f;
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
         if (this.level().isClientSide()) {
             return InteractionResult.SUCCESS;
         }
-        if (player.isSecondaryUseActive()) {
+        if (this.isFurnace() && ConsistManager.useFurnace((ServerLevel) this.level(), this, player, hand)) {
+            return InteractionResult.SUCCESS;
+        }
+        if (player.isSecondaryUseActive() || this.isFurnace()) {
             return InteractionResult.PASS;
         }
         if (this.isVehicle()) {
@@ -418,7 +556,7 @@ public class MetroCarEntity extends Entity {
 
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        return this.getPassengers().size() < MAX_PASSENGERS;
+        return !this.isFurnace() && this.getPassengers().size() < MAX_PASSENGERS;
     }
 
     // Seats each rider at a distinct slot rotated by the car's path heading.
@@ -431,12 +569,39 @@ public class MetroCarEntity extends Entity {
         double forward = SEAT_SLOTS[index][0];
         double lateral = SEAT_SLOTS[index][1];
 
-        double yawRad = Math.toRadians(this.getPathYaw());
+        double yawRad = Math.toRadians(this.getSeatYaw());
         double sin = Math.sin(yawRad);
         double cos = Math.cos(yawRad);
         double dx = -sin * forward + cos * lateral;
         double dz = cos * forward + sin * lateral;
         return this.position().add(dx, SEAT_HEIGHT, dz);
+    }
+
+    // Heading the seats face, which stays with the car body when the train turns around.
+    public float getSeatYaw() {
+        return this.getPathYaw() + (this.isFlipped() ? 180.0f : 0.0f);
+    }
+
+    @Override
+    protected void positionRider(Entity passenger, Entity.MoveFunction moveFunction) {
+        super.positionRider(passenger, moveFunction);
+        clampRotation(passenger);
+    }
+
+    @Override
+    public void onPassengerTurned(Entity passenger) {
+        clampRotation(passenger);
+    }
+
+    // Turns the rider's body to the seat heading and keeps their head within reach of it.
+    private void clampRotation(Entity passenger) {
+        float seat = this.getSeatYaw();
+        passenger.setYBodyRot(seat);
+        float offset = Mth.wrapDegrees(passenger.getYRot() - seat);
+        float clamped = Mth.clamp(offset, -HEAD_TURN, HEAD_TURN);
+        passenger.yRotO += clamped - offset;
+        passenger.setYRot(passenger.getYRot() + clamped - offset);
+        passenger.setYHeadRot(passenger.getYRot());
     }
 
     @Override
@@ -452,6 +617,9 @@ public class MetroCarEntity extends Entity {
 
     @Override
     public boolean hurtServer(ServerLevel world, DamageSource source, float amount) {
+        if (source.getEntity() instanceof Player player && !this.isRemoved()) {
+            ConsistManager.breakCar(world, this, player);
+        }
         return false;
     }
 }

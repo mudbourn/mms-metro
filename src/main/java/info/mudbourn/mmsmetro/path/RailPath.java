@@ -357,50 +357,27 @@ public final class RailPath {
                 continue;
             }
             double arc = this.cumulative[bump.nodeIndex];
-            String heading = headingName(arc);
             PathStation ahead = null;
             for (PathStation station : this.stations) {
-                if (station.arc() <= arc + 1.0e-3) {
-                    continue;
+                if (station.arc() > arc + 1.0e-3 && bump.stationKey.equals(stationKey(station))) {
+                    ahead = station;
+                    break;
                 }
-                if (!bumpHeralds(bump, station, heading)) {
-                    continue;
-                }
-                ahead = station;
-                break;
             }
             if (ahead == null && this.loop) {
                 for (PathStation station : this.stations) {
-                    if (!bumpHeralds(bump, station, heading)) {
-                        continue;
+                    if (bump.stationKey.equals(stationKey(station))) {
+                        ahead = station;
+                        break;
                     }
-                    ahead = station;
-                    break;
                 }
             }
             if (ahead == null) {
                 continue;
             }
-            if (bump.direction.startsWith("T_") && ahead.terminus() && ahead.direction().isEmpty()) {
-                String returnDir = bump.direction.substring(2);
-                if (!returnDir.isEmpty()) {
-                    int idx = this.stations.indexOf(ahead);
-                    ahead = withDirection(ahead, returnDir);
-                    this.stations.set(idx, ahead);
-                }
-            }
             this.bumps.add(new PathBump(arc, ahead.pos(), ahead.name(), ahead.exitDirection(),
                 ahead.hub(), ahead.transferLine(), ahead.terminus(), ahead.speaker()));
         }
-    }
-
-    // Copies a station with a new direction label.
-    private static PathStation withDirection(PathStation station, String direction) {
-        return new PathStation(
-            station.arc(), station.dwellTicks(), station.pos(), station.terminus(),
-            station.name(), station.line(), direction, station.nextStation(),
-            station.exitDirection(), station.hub(), station.transferLine(), station.lineColor(),
-            station.speaker());
     }
 
     // Tether keys of the stops within a distance of a point, for the speed-bump editor dropdown.
@@ -422,7 +399,7 @@ public final class RailPath {
     }
 
     // A speed bump found at a node, before arc-lengths are known.
-    private record BumpMark(int nodeIndex, String direction, String stationKey) {
+    private record BumpMark(int nodeIndex, String stationKey) {
     }
 
     public PathPoint sample(double s) {
@@ -494,15 +471,6 @@ public final class RailPath {
             : heading;
     }
 
-    private boolean bumpHeralds(BumpMark bump, PathStation station, String heading) {
-        if (!bump.stationKey.isEmpty()) {
-            return bump.stationKey.equals(stationKey(station));
-        }
-        boolean terminusMode = bump.direction.startsWith("T_");
-        String wanted = terminusMode ? bump.direction.substring(2) : bump.direction;
-        return bumpMatches(terminusMode, wanted, station, heading);
-    }
-
     // The tether key a bump targets a station by: the alphanumeric station name, an underscore, then the first letter of its direction readout.
     private String stationKey(PathStation station) {
         String name = NON_ALPHANUMERIC.matcher(station.name()).replaceAll("");
@@ -514,22 +482,6 @@ public final class RailPath {
     }
 
     private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^A-Za-z0-9]");
-
-    private static boolean bumpMatches(boolean terminusMode, String wanted, PathStation station, String heading) {
-        if (terminusMode && !station.terminus()) {
-            return false;
-        }
-        return directionMatches(wanted, stationReadout(station, heading));
-    }
-
-    private static boolean directionMatches(String typed, String heading) {
-        if (typed.isEmpty()) {
-            return true;
-        }
-        String t = typed.trim().toLowerCase().replace("bound", "").trim();
-        String h = heading.toLowerCase().replace("bound", "");
-        return !t.isEmpty() && h.startsWith(t);
-    }
 
     // Reads blocks for a walk, optionally refusing to touch chunks that are not loaded.
     private static final class Walk {
@@ -707,11 +659,12 @@ public final class RailPath {
             }
         }
         for (MarkerHits marker : bumpHits) {
-            String direction = "";
             String stationKey = "";
             if (world.getBlockEntity(marker.pos) instanceof SpeedBumpBlockEntity bump) {
-                direction = bump.getDirection();
                 stationKey = bump.getStationKey();
+            }
+            if (stationKey.isEmpty()) {
+                continue;
             }
             double nearestRailSq = walk.boxLoaded(marker.pos, r)
                 ? nearestRailSq(world, marker.pos, r)
@@ -721,7 +674,7 @@ public final class RailPath {
                 continue;
             }
             for (int nodeIndex : nearestPerPass(marker.hits)) {
-                outBumps.add(new BumpMark(nodeIndex, direction, stationKey));
+                outBumps.add(new BumpMark(nodeIndex, stationKey));
             }
         }
     }

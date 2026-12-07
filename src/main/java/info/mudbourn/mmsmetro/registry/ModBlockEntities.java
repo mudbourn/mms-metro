@@ -26,7 +26,7 @@ public final class ModBlockEntities {
         STATION = Registry.register(
             BuiltInRegistries.BLOCK_ENTITY_TYPE,
             Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "station_block"),
-            FabricBlockEntityTypeBuilder.create(StationBlockEntity::new, ModBlocks.STATION).build()
+            FabricBlockEntityTypeBuilder.create(StationBlockEntity::new, ModBlocks.STATION, ModBlocks.ADMIN_STATION).build()
         );
         SPEAKER = Registry.register(
             BuiltInRegistries.BLOCK_ENTITY_TYPE,

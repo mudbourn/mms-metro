@@ -4,6 +4,11 @@
   "package": "info.mudbourn.mmsmetro.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ExperienceBarMixin",
+    "HudMixin",
+    "HumanoidModelMixin",
+    "HumanoidRenderStateMixin",
+    "LivingEntityRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

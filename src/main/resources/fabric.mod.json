@@ -18,6 +18,9 @@
     ],
     "client": [
       "info.mudbourn.mmsmetro.client.MmsMetroClient"
+    ],
+    "lambdynlights:initializer": [
+      "info.mudbourn.mmsmetro.client.compat.MetroDynamicLights"
     ]
   },
   "mixins": [
@@ -34,6 +37,7 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "computercraft": ">=1.121.0"
+    "computercraft": ">=1.121.0",
+    "lambdynlights": "*"
   }
 }

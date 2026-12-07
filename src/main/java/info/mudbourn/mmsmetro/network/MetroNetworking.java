@@ -92,14 +92,13 @@ public final class MetroNetworking {
     }
 
     // Server->client: open the speed-bump editor, with the tether keys of every stop reachable from this bump for the dropdown.
-    public record OpenBumpScreen(BlockPos pos, String direction, String stationKey,
+    public record OpenBumpScreen(BlockPos pos, String stationKey,
                                  java.util.List<String> stationKeys) implements CustomPacketPayload {
         public static final Type<OpenBumpScreen> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_bump"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OpenBumpScreen> CODEC = StreamCodec.ofMember(
             (v, buf) -> {
                 buf.writeBlockPos(v.pos);
-                buf.writeUtf(v.direction);
                 buf.writeUtf(v.stationKey);
                 buf.writeVarInt(v.stationKeys.size());
                 for (String key : v.stationKeys) {
@@ -108,14 +107,13 @@ public final class MetroNetworking {
             },
             buf -> {
                 BlockPos pos = buf.readBlockPos();
-                String direction = buf.readUtf();
                 String stationKey = buf.readUtf();
                 int count = buf.readVarInt();
                 java.util.List<String> keys = new java.util.ArrayList<>(count);
                 for (int i = 0; i < count; i++) {
                     keys.add(buf.readUtf());
                 }
-                return new OpenBumpScreen(pos, direction, stationKey, keys);
+                return new OpenBumpScreen(pos, stationKey, keys);
             });
 
         @Override
@@ -125,16 +123,15 @@ public final class MetroNetworking {
     }
 
     // Client->server: apply the edited speed-bump values.
-    public record BumpEdit(BlockPos pos, String direction, String stationKey) implements CustomPacketPayload {
+    public record BumpEdit(BlockPos pos, String stationKey) implements CustomPacketPayload {
         public static final Type<BumpEdit> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "bump_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf, BumpEdit> CODEC = StreamCodec.ofMember(
             (v, buf) -> {
                 buf.writeBlockPos(v.pos);
-                buf.writeUtf(v.direction);
                 buf.writeUtf(v.stationKey);
             },
-            buf -> new BumpEdit(buf.readBlockPos(), buf.readUtf(), buf.readUtf()));
+            buf -> new BumpEdit(buf.readBlockPos(), buf.readUtf()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -238,8 +235,8 @@ public final class MetroNetworking {
     }
 
     // Sends the speed-bump editor to a player looking at a bump block, with the reachable stops' tether keys for the dropdown.
-    public static void openBump(ServerPlayer player, BlockPos pos, String direction, String stationKey) {
-        ServerPlayNetworking.send(player, new OpenBumpScreen(pos, direction, stationKey,
+    public static void openBump(ServerPlayer player, BlockPos pos, String stationKey) {
+        ServerPlayNetworking.send(player, new OpenBumpScreen(pos, stationKey,
             discoverStationKeys(player.level(), pos)));
     }
 
@@ -313,7 +310,6 @@ public final class MetroNetworking {
         }
         if (world.getBlockState(edit.pos()).getBlock() instanceof SpeedBumpBlock
             && world.getBlockEntity(edit.pos()) instanceof SpeedBumpBlockEntity bump) {
-            bump.setDirection(edit.direction());
             bump.setStationKey(edit.stationKey());
             MetroState.markPathsDirty(world, edit.pos());
         }

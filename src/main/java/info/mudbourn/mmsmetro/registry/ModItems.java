@@ -14,7 +14,7 @@ public final class ModItems {
     public static Item METRO_SPAWNER;
 
     public static void register() {
-        METRO_SPAWNER = register("metro_spawner", MetroSpawnerItem::new, new Item.Properties());
+        METRO_SPAWNER = register("metro_spawner", MetroSpawnerItem::new, new Item.Properties().durability(250));
     }
 
     private static Item register(String name, java.util.function.Function<Item.Properties, Item> factory,

@@ -21,6 +21,13 @@ loom {
     }
 }
 
+repositories {
+    // LambDynamicLights API and runtime.
+    maven {
+        url = "https://maven.gegy.dev"
+    }
+}
+
 configurations {
     runtimeMods {
         transitive = false
@@ -35,6 +42,10 @@ dependencies {
     // CC: Tweaked ships its API inside the mod jar, so one file serves compile and run.
     compileOnly files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
     runtimeMods files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
+
+    // LambDynamicLights is optional; the runtime only joins the dev run.
+    compileOnly "dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:${project.lambdynlights_version}"
+    localRuntime "dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:${project.lambdynlights_version}"
 }
 
 processResources {

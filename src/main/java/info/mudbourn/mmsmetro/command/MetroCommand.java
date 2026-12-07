@@ -142,8 +142,8 @@ public final class MetroCommand {
 
         ServerPlayer player = source.getPlayer();
         Direction facing = player != null ? player.getDirection() : Direction.NORTH;
-        int count = cars > 0 ? cars : MmsMetro.config().carsPerTrain;
-        Consist consist = ConsistManager.spawn(world, rail, facing, count, MmsMetro.config());
+        int count = cars > 0 ? Math.max(2, cars) : MmsMetro.config().trainCars();
+        Consist consist = ConsistManager.spawn(world, rail, facing, count, MmsMetro.config(), true);
         if (consist == null) {
             source.sendFailure(Component.literal("Could not resolve a rail path from there."));
             return 0;
@@ -161,7 +161,7 @@ public final class MetroCommand {
     }
 
     private static int circulate(CommandSourceStack source, String line, int wanted) {
-        int count = MmsMetro.config().carsPerTrain;
+        int count = MmsMetro.config().trainCars();
         int trains = ConsistManager.circulate(source, line, wanted, count, MmsMetro.config());
         if (trains == 0) {
             source.sendFailure(Component.literal("No loaded terminal station with a stop ahead found for line '" + line + "'."));

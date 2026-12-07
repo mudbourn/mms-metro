@@ -24,6 +24,7 @@ public final class ModItemGroups {
             .displayItems((context, entries) -> {
                 entries.accept(ModItems.METRO_SPAWNER);
                 entries.accept(ModBlocks.STATION);
+                entries.accept(ModBlocks.ADMIN_STATION);
                 entries.accept(ModBlocks.SPEAKER);
                 entries.accept(ModBlocks.SPEED_BUMP);
                 entries.accept(ModBlocks.JUNCTION);

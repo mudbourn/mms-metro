@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "mms_metro:block/admin_station_top",
+    "side": "mms_metro:block/admin_station_side",
+    "bottom": "mms_metro:block/admin_station_bottom"
+  }
+}

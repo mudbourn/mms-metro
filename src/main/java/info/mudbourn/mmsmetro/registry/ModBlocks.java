@@ -1,6 +1,7 @@
 package info.mudbourn.mmsmetro.registry;
 
 import info.mudbourn.mmsmetro.MmsMetro;
+import info.mudbourn.mmsmetro.block.AdminStationBlock;
 import info.mudbourn.mmsmetro.block.JunctionBlock;
 import info.mudbourn.mmsmetro.block.SpeakerBlock;
 import info.mudbourn.mmsmetro.block.SpeedBumpBlock;
@@ -21,6 +22,8 @@ public final class ModBlocks {
 
     public static Block STATION;
 
+    public static Block ADMIN_STATION;
+
     public static Block SPEAKER;
 
     public static Block SPEED_BUMP;
@@ -29,6 +32,8 @@ public final class ModBlocks {
 
     public static void register() {
         STATION = register("station_block", StationBlock::new,
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
+        ADMIN_STATION = register("admin_station", AdminStationBlock::new,
             operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
         SPEAKER = register("speaker_block", SpeakerBlock::new,
             operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK)));

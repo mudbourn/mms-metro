@@ -7,25 +7,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
-// Holds a bump's editable direction, matched against the track's heading of travel so a bump only heralds stops on its own side of the track.
+// Holds a bump's station tether, the one stop it heralds.
 public class SpeedBumpBlockEntity extends BlockEntity {
 
-    private String direction = "";
-
-    // Exact tether key of the station this bump heralds (e.g. "FortKelvin_S"); when set it overrides direction matching and binds the bump to that one station.
+    // Exact tether key of the station this bump heralds (e.g. "FortKelvin_S"); a bump without one heralds nothing.
     private String stationKey = "";
 
     public SpeedBumpBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SPEED_BUMP, pos, state);
-    }
-
-    public String getDirection() {
-        return this.direction;
-    }
-
-    public void setDirection(String value) {
-        this.direction = value;
-        this.setChanged();
     }
 
     public String getStationKey() {
@@ -40,14 +29,12 @@ public class SpeedBumpBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(ValueInput view) {
         super.loadAdditional(view);
-        this.direction = view.getStringOr("Direction", "");
         this.stationKey = view.getStringOr("StationKey", "");
     }
 
     @Override
     protected void saveAdditional(ValueOutput view) {
         super.saveAdditional(view);
-        view.putString("Direction", this.direction);
         view.putString("StationKey", this.stationKey);
     }
 }

@@ -9,6 +9,15 @@
   "subtitles.mms_metro.arrival": "Train arriving",
   "subtitles.mms_metro.buffer_wait": "Train waiting",
   "subtitles.mms_metro.departure": "Train departing",
-  "item.mms_metro.metro_spawner": "Train Spawner",
-  "entity.mms_metro.metro_car": "Metro Car"
+  "item.mms_metro.metro_spawner": "Metro Wrench",
+  "entity.mms_metro.metro_car": "Metro Car",
+  "block.mms_metro.admin_station": "Infinite Fuel Station",
+  "message.mms_metro.furnace_full": "The furnace is full",
+  "message.mms_metro.furnace_fuelled": "Furnace fuelled",
+  "message.mms_metro.furnace_on": "Furnace on",
+  "message.mms_metro.furnace_off": "Furnace off",
+  "message.mms_metro.furnace_locked": "Only a paid train can be switched by hand",
+  "message.mms_metro.not_parked": "Stop the train before taking it apart",
+  "message.mms_metro.wrench_needs": "Still needs %s",
+  "message.mms_metro.wrench_no_path": "No rail path here"
 }

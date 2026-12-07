@@ -10,17 +10,16 @@ import net.minecraft.network.chat.Component;
 import java.util.ArrayList;
 import java.util.List;
 
-// The speed-bump editor: a direction that must match the stop it heralds, plus an exact station tether picked from the stops reachable down the line.
+// The speed-bump editor: the station tether that binds the bump to one stop, picked from the stops reachable down the line.
 public class BumpEditScreen extends Screen {
 
     private static final int FIELD_WIDTH = 220;
     private static final int FIELD_HEIGHT = 20;
 
-    // Dropdown entry that clears the tether and falls back to direction matching.
+    // Dropdown entry that clears the tether, leaving the bump inert.
     private static final String NONE = "(none)";
 
     private final MetroNetworking.OpenBumpScreen data;
-    private String direction;
     private String stationKey;
 
     public BumpEditScreen(MetroNetworking.OpenBumpScreen data) {
@@ -38,30 +37,19 @@ public class BumpEditScreen extends Screen {
         this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 34, titleWidth, 9,
             this.title, this.font));
         this.addRenderableWidget(new StringWidget(cx - FIELD_WIDTH / 2, top - 10, FIELD_WIDTH, 9,
-            Component.literal("Direction"), this.font));
-
-        this.direction = this.data.direction();
-        this.addRenderableWidget(CycleButton.builder((String d) -> Component.literal(d.isEmpty() ? "Any" : d), this.direction)
-            .withValues(directionOptions(this.direction))
-            .displayOnlyValue()
-            .create(cx - FIELD_WIDTH / 2, top, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Direction"),
-                (button, value) -> this.direction = value));
-
-        // Exact station tether: overrides direction matching, picked from the stops reachable from this bump.
-        this.addRenderableWidget(new StringWidget(cx - FIELD_WIDTH / 2, top + 26, FIELD_WIDTH, 9,
             Component.literal("Station tether"), this.font));
         List<String> options = buildOptions();
         String initial = this.stationKey.isEmpty() ? NONE : this.stationKey;
         this.addRenderableWidget(CycleButton.builder((String s) -> Component.literal(s), initial)
             .withValues(options)
             .displayOnlyValue()
-            .create(cx - FIELD_WIDTH / 2, top + 36, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Station tether"),
+            .create(cx - FIELD_WIDTH / 2, top, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Station tether"),
                 (button, value) -> this.stationKey = value.equals(NONE) ? "" : value));
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
-            .bounds(cx - FIELD_WIDTH / 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
+            .bounds(cx - FIELD_WIDTH / 2, top + 34, FIELD_WIDTH / 2 - 2, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
-            .bounds(cx + 2, top + 70, FIELD_WIDTH / 2 - 2, 20).build());
+            .bounds(cx + 2, top + 34, FIELD_WIDTH / 2 - 2, 20).build());
     }
 
     // The dropdown values: "(none)" first, then the reachable stops' keys, and the stored key when it is not among them so an unloaded target is not lost.
@@ -79,27 +67,8 @@ public class BumpEditScreen extends Screen {
         return options;
     }
 
-    // Blank for any, the four bounds, their terminus forms, and the stored value when it is none of them.
-    private static List<String> directionOptions(String current) {
-        List<String> options = new ArrayList<>(List.of(
-            "",
-            "Northbound",
-            "Eastbound",
-            "Southbound",
-            "Westbound",
-            "T_Northbound",
-            "T_Eastbound",
-            "T_Southbound",
-            "T_Westbound"));
-        if (!options.contains(current)) {
-            options.add(current);
-        }
-        return options;
-    }
-
     private void save() {
-        ClientPlayNetworking.send(new MetroNetworking.BumpEdit(this.data.pos(),
-            this.direction, this.stationKey));
+        ClientPlayNetworking.send(new MetroNetworking.BumpEdit(this.data.pos(), this.stationKey));
         this.onClose();
     }
 

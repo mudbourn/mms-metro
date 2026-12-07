@@ -59,7 +59,7 @@ final class Circulation {
                 }
                 double arc = launcher.arcs().get(index);
                 if (!ConsistManager.arcOccupied(state, launcher.path(), arc, cars, config)) {
-                    Consist consist = ConsistManager.createTrain(state, launcher.path(), arc, cars, config);
+                    Consist consist = ConsistManager.createTrain(state, launcher.path(), arc, cars, config, true);
                     consist.scheduleRedraw(ConsistManager.REDRAW_DELAY);
                     spawned++;
                 }

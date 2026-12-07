@@ -90,7 +90,7 @@ final class LegacyCars {
             carArc = arcs.isEmpty() ? 0.0 : arcs.get(0);
         }
 
-        double headArc = Math.min(carArc + car.getCarIndex() * config.carSpacing, path.length());
+        double headArc = Math.min(carArc + car.getCarIndex() * Consist.CAR_SPACING, path.length());
         Consist train = new Consist(car.getConsistId(), config, path, headArc, car.getCarIndex() + 1);
         state.addTrain(train);
         if (car.getCarIndex() != 0) {

@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -25,6 +26,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.phys.EntityHitResult;
@@ -85,12 +89,84 @@ public final class ConsistManager {
         return InteractionResult.SUCCESS;
     }
 
+    // Fuels or switches a furnace car for a player's right-click; true when the click was used.
+    public static boolean useFurnace(ServerLevel world, MetroCarEntity car, Player player, InteractionHand hand) {
+        Consist train = MetroState.of(world).train(car.getConsistId());
+        if (train == null) {
+            return false;
+        }
+        ItemStack held = player.getItemInHand(hand);
+        int burn = Fuel.burnTicks(held);
+        if (burn > 0) {
+            if (!train.addFuel(burn)) {
+                player.sendOverlayMessage(Component.translatable("message.mms_metro.furnace_full"));
+                return true;
+            }
+            if (!player.getAbilities().instabuild) {
+                held.shrink(1);
+            }
+            player.sendOverlayMessage(Component.translatable("message.mms_metro.furnace_fuelled"));
+            return true;
+        }
+        boolean sneakToggle = player.isSecondaryUseActive() && held.isEmpty();
+        if (sneakToggle || ridesBehindPilot(player, car)) {
+            if (!train.isPaid() && !Commands.LEVEL_GAMEMASTERS.check(player.permissions())) {
+                player.sendOverlayMessage(Component.translatable("message.mms_metro.furnace_locked"));
+                return true;
+            }
+            boolean on = train.toggleFurnace();
+            player.sendOverlayMessage(Component.translatable(on ? "message.mms_metro.furnace_on" : "message.mms_metro.furnace_off"));
+            return true;
+        }
+        return false;
+    }
+
+    // True when the player sits in the car right behind the pilot car they clicked.
+    private static boolean ridesBehindPilot(Player player, MetroCarEntity pilot) {
+        return pilot.getCarIndex() == 0
+            && player.getVehicle() instanceof MetroCarEntity seat
+            && seat.getConsistId().equals(pilot.getConsistId())
+            && seat.getCarIndex() == 1;
+    }
+
+    // Breaks a car of a parked train for a player: a passenger car alone, or the whole train for a furnace car or a sneaking hit, handing back what it cost outside creative.
+    public static void breakCar(ServerLevel world, MetroCarEntity car, Player player) {
+        Consist train = MetroState.of(world).train(car.getConsistId());
+        if (train == null || !train.isParked()) {
+            player.sendOverlayMessage(Component.translatable("message.mms_metro.not_parked"));
+            return;
+        }
+        boolean whole = train.isFurnaceCar(car.getCarIndex()) || player.isSecondaryUseActive();
+        int minecarts = whole ? train.carCount() : 1;
+        int chains = whole ? train.carCount() - 1 : Math.min(1, train.carCount() - 1);
+        int furnaces = whole ? train.furnaceCost() : 0;
+        boolean refund = train.isPaid() && !player.getAbilities().instabuild;
+        if (whole || train.removeCar(car.getCarIndex())) {
+            MetroState.of(world).removeTrain(train.id());
+        }
+        if (refund) {
+            drop(world, car, Items.MINECART, minecarts);
+            drop(world, car, Items.IRON_CHAIN, chains);
+            drop(world, car, Items.BLAST_FURNACE, furnaces);
+        }
+        car.discard();
+    }
+
+    // Drops an amount of one item where a car stood, in stacks.
+    private static void drop(ServerLevel world, MetroCarEntity car, Item item, int amount) {
+        for (int left = amount; left > 0; left -= 64) {
+            car.spawnAtLocation(world, new ItemStack(item, Math.min(64, left)));
+        }
+    }
+
     // The saved trains of a world.
     public static Collection<Consist> trains(ServerLevel world) {
         return MetroState.of(world).trains();
     }
 
-    public static Consist spawn(ServerLevel world, BlockPos rail, Direction facing, int cars, MetroConfig config) {
+    // Spawns a train with a pilot furnace car at its head and a tail furnace car at its end, full and running when fuelled and parked when not.
+    public static Consist spawn(ServerLevel world, BlockPos rail, Direction facing, int cars, MetroConfig config,
+                                boolean fuelled) {
         MetroState state = MetroState.of(world);
         RailPath path = state.pathFor(new PathKey(rail.immutable(), facing));
         if (path == null) {
@@ -99,13 +175,15 @@ public final class ConsistManager {
         if (path == null) {
             return null;
         }
-        double initialHead = Math.min((cars - 1) * config.carSpacing, path.length());
-        return createTrain(state, path, initialHead, cars, config);
+        double initialHead = Math.min((cars - 1) * Consist.CAR_SPACING, path.length());
+        return createTrain(state, path, initialHead, cars, config, fuelled);
     }
 
     // Creates a train on a baked path with its lead at headArc and seats its views.
-    static Consist createTrain(MetroState state, RailPath path, double headArc, int cars, MetroConfig config) {
+    static Consist createTrain(MetroState state, RailPath path, double headArc, int cars, MetroConfig config,
+                               boolean fuelled) {
         Consist consist = new Consist(UUID.randomUUID(), config, path, headArc, cars);
+        consist.installFurnace(fuelled);
         state.addTrain(consist);
         consist.syncViews();
         return consist;
@@ -192,7 +270,7 @@ public final class ConsistManager {
         if (path == null) {
             return null;
         }
-        double headArc = Math.min((cars - 1) * config.carSpacing, path.length());
+        double headArc = Math.min((cars - 1) * Consist.CAR_SPACING, path.length());
         List<PathStation> stops = Circulation.stopsAhead(path, headArc, station.getStationName());
         if (stops.isEmpty()) {
             return null;
@@ -294,9 +372,9 @@ public final class ConsistManager {
 
     // True when a train already sits within a car spacing of any point a new train would occupy along the path.
     static boolean arcOccupied(MetroState state, RailPath path, double headArc, int cars, MetroConfig config) {
-        double clearance = config.carSpacing;
+        double clearance = Consist.CAR_SPACING;
         for (int i = 0; i < cars; i++) {
-            Vec3 point = path.sample(Math.max(0.0, headArc - i * config.carSpacing)).pos();
+            Vec3 point = path.sample(Math.max(0.0, headArc - i * Consist.CAR_SPACING)).pos();
             for (Consist train : state.trains()) {
                 if (train.anyCarWithin(point, clearance)) {
                     return true;
