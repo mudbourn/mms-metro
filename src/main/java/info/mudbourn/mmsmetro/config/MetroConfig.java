@@ -15,20 +15,43 @@ public final class MetroConfig {
 
     private static final String FILE_NAME = "mms_metro.json";
 
-    // Top cruising speed in blocks per tick.
-    public double maxSpeed = 0.4;
+    // Units version of the speed fields; 0 marks a file from before blocks per second.
+    public int units = 0;
 
-    // Change in speed per tick while accelerating or braking.
-    public double acceleration = 0.02;
+    // Top cruising speed in blocks per second.
+    public double maxSpeed = 65.0;
+
+    // Seconds a train takes to speed up from a stop to 30 blocks per second, and to brake back down.
+    public double acceleration = 0.65;
 
     // Number of cars a spawner creates, counting the pilot and tail furnace cars.
-    public int carsPerTrain = 3;
+    public int carsPerTrain = 10;
 
-    // Ticks a train holds at a station before departing (200 = 10 seconds).
-    public int dwellTicks = 200;
+    // Ticks a train holds at a station before departing (140 = 7 seconds).
+    public int dwellTicks = 140;
 
     // Gap in blocks a train keeps behind the train ahead when held.
-    public double headway = 12.0;
+    public double headway = 30.0;
+
+    // Units version the speed fields are written in.
+    private static final int CURRENT_UNITS = 2;
+
+    // Ticks in one second.
+    private static final double TICKS_PER_SECOND = 20.0;
+
+    // Speed, in blocks per second, that the acceleration time is measured against.
+    private static final double ACCELERATION_TARGET = 30.0;
+
+    // Top speed in blocks per tick.
+    public double speedPerTick() {
+        return this.maxSpeed / TICKS_PER_SECOND;
+    }
+
+    // Change in speed per tick while accelerating or braking.
+    public double accelPerTick() {
+        double seconds = Math.max(0.05, this.acceleration);
+        return ACCELERATION_TARGET / TICKS_PER_SECOND / (seconds * TICKS_PER_SECOND);
+    }
 
     // Cars in a train: the configured count, at least the pilot and the tail.
     public int trainCars() {
@@ -62,8 +85,8 @@ public final class MetroConfig {
 
     // A single-line dump of every field, for the config command with no value.
     public String describe() {
-        return "maxSpeed=" + maxSpeed
-            + ", acceleration=" + acceleration
+        return "maxSpeed=" + maxSpeed + " B/s"
+            + ", acceleration=" + acceleration + " s to 30 B/s"
             + ", carsPerTrain=" + carsPerTrain
             + ", dwellTicks=" + dwellTicks
             + ", headway=" + headway;
@@ -73,13 +96,23 @@ public final class MetroConfig {
         Path path = configPath();
         if (!Files.exists(path)) {
             MetroConfig fresh = new MetroConfig();
+            fresh.units = CURRENT_UNITS;
             fresh.save();
             return fresh;
         }
 
         try {
             MetroConfig loaded = GSON.fromJson(Files.readString(path), MetroConfig.class);
-            return loaded != null ? loaded : new MetroConfig();
+            if (loaded == null) {
+                return new MetroConfig();
+            }
+            if (loaded.units < CURRENT_UNITS) {
+                loaded.maxSpeed *= TICKS_PER_SECOND;
+                loaded.acceleration = ACCELERATION_TARGET / TICKS_PER_SECOND / (Math.max(1.0e-4, loaded.acceleration) * TICKS_PER_SECOND);
+                loaded.units = CURRENT_UNITS;
+                loaded.save();
+            }
+            return loaded;
         } catch (IOException e) {
             MmsMetro.LOGGER.error("Failed to read {}, using defaults", FILE_NAME, e);
             return new MetroConfig();

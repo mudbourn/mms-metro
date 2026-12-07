@@ -12,10 +12,13 @@ import net.minecraft.util.Mth;
 // The cabin loop a rider hears from inside a moving metro car.
 public class RidingSound extends AbstractTickableSoundInstance {
 
-    // Speed in blocks per tick at which the cabin loop reaches full volume.
+    // Fallback top speed, in blocks per tick, for a car that has not synced its own.
     private static final float FULL_SPEED = 0.4f;
 
+    // Volume and pitch range of the cabin loop.
     private static final float MAX_VOLUME = 0.75f;
+    private static final float MIN_PITCH = 0.8f;
+    private static final float MAX_PITCH = 1.1f;
 
     private static RidingSound current;
 
@@ -57,7 +60,14 @@ public class RidingSound extends AbstractTickableSoundInstance {
             stop();
             return;
         }
-        float ratio = Mth.clamp(this.car.getSpeed() / FULL_SPEED, 0.0f, 1.0f);
+        float ratio = Mth.clamp(this.car.getSpeed() / topSpeed(), 0.0f, 1.0f);
         this.volume = ratio * MAX_VOLUME;
+        this.pitch = Mth.lerp(ratio, MIN_PITCH, MAX_PITCH);
+    }
+
+    // The train's top speed, at which the loop reaches full volume and pitch.
+    private float topSpeed() {
+        float top = this.car.getMaxSpeed();
+        return top > 0.0f ? top : FULL_SPEED;
     }
 }

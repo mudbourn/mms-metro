@@ -67,6 +67,9 @@ public final class RailPath {
 
     private final int loopStartIndex;
 
+    // Distance, in blocks, either side of a rail node over which a turn is rounded, keeping the curve inside the node's block.
+    private static final double CORNER_HALF = 0.5;
+
     // Arc the head returns to after crossing the loop seam.
     private final double loopStartArc;
 
@@ -432,6 +435,21 @@ public final class RailPath {
 
         Vec3 pos = p1.add(p2.subtract(p1).scale(t));
         Vec3 dir = normalizeOr(p2.subtract(p1), new Vec3(0, 0, 1));
+        int corner = t < 0.5 ? i : i + 1;
+        if (corner > 0 && corner < this.points.size() - 1) {
+            double before = this.cumulative[corner] - this.cumulative[corner - 1];
+            double after = this.cumulative[corner + 1] - this.cumulative[corner];
+            double half = Math.min(CORNER_HALF, Math.min(before, after) * 0.5);
+            double offset = clamped - this.cumulative[corner];
+            if (half > 1.0e-6 && Math.abs(offset) < half) {
+                Vec3 mid = this.points.get(corner);
+                Vec3 entry = mid.add(this.points.get(corner - 1).subtract(mid).scale(half / before));
+                Vec3 exit = mid.add(this.points.get(corner + 1).subtract(mid).scale(half / after));
+                double u = (offset + half) / (2.0 * half);
+                pos = entry.scale((1.0 - u) * (1.0 - u)).add(mid.scale(2.0 * (1.0 - u) * u)).add(exit.scale(u * u));
+                dir = normalizeOr(mid.subtract(entry).scale(1.0 - u).add(exit.subtract(mid).scale(u)), dir);
+            }
+        }
 
         float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
         double horizontal = Math.sqrt(dir.x * dir.x + dir.z * dir.z);

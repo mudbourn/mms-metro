@@ -121,6 +121,26 @@ public class MetroCarEntity extends Entity {
 
     // The arc seen on the client last tick.
     private float lastClientArc;
+    // Arc length the car is drawn at, smoothed against uneven server updates.
+    private double shownArc = Double.NaN;
+    // Smoothed per-tick arc advance used to carry the car between server updates.
+    private double shownStep;
+    // Last synced position the smoother saw.
+    private Vec3 seenPos;
+    // Unit direction of travel at the last synced position.
+    private Vec3 travelDir = Vec3.ZERO;
+    // Share of the arc error corrected on each server update.
+    private static final double SMOOTH_POSITION = 0.5;
+    // Share of the arc error folded into the per-tick advance on each server update.
+    private static final double SMOOTH_STEP = 0.25;
+    // Ticks the car keeps coasting without a server update before it holds still.
+    private static final int COAST_TICKS = 3;
+    // Furthest the drawn car may sit from the synced position along the track.
+    private static final double MAX_LEAD = 0.75;
+    // Ticks since the last server update.
+    private int staleTicks;
+    // Synced arc length at the last server update the smoother saw.
+    private double lastSmoothedArc;
 
     // An arc step larger than this between ticks snaps the car to its new pose.
     private static final float ARC_DISCONTINUITY = 8.0f;
@@ -391,7 +411,7 @@ public class MetroCarEntity extends Entity {
         super.tick();
         if (this.level().isClientSide() && hasTrackedPos()) {
             snapOnDiscontinuity();
-            this.moveOrInterpolateTo(trackedPos(), this.getYRot(), this.getXRot());
+            this.moveOrInterpolateTo(smoothedPos(), this.getYRot(), this.getXRot());
             this.getInterpolation().interpolate();
             emitSmoke();
         }
@@ -420,10 +440,48 @@ public class MetroCarEntity extends Entity {
         if (Math.abs(arc - this.lastClientArc) > ARC_DISCONTINUITY) {
             this.getInterpolation().cancel();
             this.snapTo(trackedPos(), this.getYRot(), this.getXRot());
+            this.shownArc = Double.NaN;
             this.prevPathYaw = this.getPathYaw();
             this.prevPathPitch = this.getPathPitch();
         }
         this.lastClientArc = arc;
+    }
+
+    // Next drawn position: the synced position slid along the direction of travel by the smoothed arc offset.
+    private Vec3 smoothedPos() {
+        Vec3 target = trackedPos();
+        double arc = this.getArcLength();
+        if (Double.isNaN(this.shownArc)) {
+            this.shownArc = arc;
+            this.shownStep = 0.0;
+            this.seenPos = target;
+            this.travelDir = Vec3.ZERO;
+            this.lastSmoothedArc = arc;
+            this.staleTicks = 0;
+            return target;
+        }
+        double predicted = this.shownArc + this.shownStep;
+        if (!target.equals(this.seenPos)) {
+            Vec3 moved = target.subtract(this.seenPos);
+            if (moved.lengthSqr() > 1.0e-8) {
+                this.travelDir = moved.normalize().scale(Math.signum(arc - this.lastSmoothedArc));
+            }
+            double error = arc - predicted;
+            this.shownArc = predicted + error * SMOOTH_POSITION;
+            this.shownStep += error * SMOOTH_STEP;
+            this.seenPos = target;
+            this.lastSmoothedArc = arc;
+            this.staleTicks = 0;
+        } else if (this.getSpeed() > 0.0f && this.staleTicks < COAST_TICKS) {
+            this.shownArc = predicted;
+            this.staleTicks++;
+        } else {
+            this.shownArc += (arc - this.shownArc) * SMOOTH_POSITION;
+            this.shownStep = 0.0;
+        }
+        double lead = Mth.clamp(this.shownArc - arc, -MAX_LEAD, MAX_LEAD);
+        this.shownArc = arc + lead;
+        return target.add(this.travelDir.scale(lead));
     }
 
     // Smooths the car's position between per-tick teleports.
@@ -533,6 +591,12 @@ public class MetroCarEntity extends Entity {
     private static final int MAX_PASSENGERS = SEAT_SLOTS.length;
     private static final double SEAT_HEIGHT = 0.35;
 
+    // Most a rider sinks to keep their head under a low ceiling.
+    private static final double MAX_DUCK = 0.3;
+
+    // Gap kept between a ducking rider's eyes and the ceiling.
+    private static final double DUCK_CLEARANCE = 0.05;
+
     @Override
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
         if (this.level().isClientSide()) {
@@ -576,7 +640,32 @@ public class MetroCarEntity extends Entity {
         double cos = Math.cos(yawRad);
         double dx = -sin * forward + cos * lateral;
         double dz = cos * forward + sin * lateral;
-        return this.position().add(dx, height, dz);
+        Vec3 seat = this.position().add(dx, height, dz);
+        return seat.subtract(0.0, duck(seat, passenger), 0.0);
+    }
+
+    // How far a rider sinks so the eye box, which spans neighbouring columns on turns, clears a ceiling a little above them, or 0.
+    private double duck(Vec3 seat, Entity passenger) {
+        double eye = seat.y + passenger.getEyeHeight();
+        double half = passenger.getBbWidth() * 0.4;
+        int ceilingY = Mth.floor(eye);
+        boolean blocked = false;
+        for (int x = Mth.floor(seat.x - half); x <= Mth.floor(seat.x + half); x++) {
+            for (int z = Mth.floor(seat.z - half); z <= Mth.floor(seat.z + half); z++) {
+                BlockPos ceiling = new BlockPos(x, ceilingY, z);
+                if (this.level().getChunkSource().getChunkNow(x >> 4, z >> 4) == null) {
+                    return 0.0;
+                }
+                if (this.level().getBlockState(ceiling).isSuffocating(this.level(), ceiling)) {
+                    blocked = true;
+                }
+            }
+        }
+        if (!blocked) {
+            return 0.0;
+        }
+        double duck = eye - ceilingY + DUCK_CLEARANCE;
+        return duck <= MAX_DUCK ? duck : 0.0;
     }
 
     // Heading the seats face, which stays with the car body when the train turns around.

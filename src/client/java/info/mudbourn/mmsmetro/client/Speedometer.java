@@ -56,8 +56,8 @@ public final class Speedometer {
         MetroCarEntity car = car();
         int speed = car == null ? 0 : Math.round(car.getSpeed() * TICKS_PER_SECOND);
         int y = graphics.guiHeight() - 24 - font.lineHeight - 2;
-        outlined(graphics, font, Component.literal(Integer.toString(speed)), y);
-        outlined(graphics, font, Component.literal("B/s"), y + font.lineHeight);
+        outlined(graphics, font, Component.literal(Integer.toString(speed)), y - font.lineHeight);
+        outlined(graphics, font, Component.literal("B/s"), y);
     }
 
     // Draws centred orange text with a black outline at the given height.

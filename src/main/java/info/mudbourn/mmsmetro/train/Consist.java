@@ -16,10 +16,13 @@ import info.mudbourn.mmsmetro.block.AdminStationBlock;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
@@ -65,6 +68,8 @@ public final class Consist {
 
     // Distance, in blocks, within which a station counts as the one a dwelling train stands at.
     private static final double STATION_REACH = 1.5;
+    // Blocks past the end of the track the train brakes toward, so it still rolls when it hits the end.
+    private static final double DEAD_END_OVERRUN = 1.5;
 
     // Blocks after leaving a station during which a stop at the same block counts as calling there twice.
     private static final double SERVED_REACH = 3.0;
@@ -552,7 +557,7 @@ public final class Consist {
         }
         if (!Double.isFinite(this.easeStartArc) || !Double.isFinite(this.easeStartSpeed)) {
             this.easeStartArc = this.headArc;
-            this.easeStartSpeed = this.config.acceleration;
+            this.easeStartSpeed = this.config.accelPerTick();
         }
     }
 
@@ -637,27 +642,29 @@ public final class Consist {
         boolean yieldingJunction = !blockedByTrain && junctionArc < stationArc;
         double remaining = targetArc - this.headArc;
 
-        double brakingDistance = (this.speed * this.speed) / (2.0 * this.config.acceleration);
+        boolean deadEnd = crashesAtEnd() && target == null && !wrap && !blockedByTrain && !yieldingJunction;
+        double brakingDistance = (this.speed * this.speed) / (2.0 * this.config.accelPerTick())
+            - (deadEnd ? DEAD_END_OVERRUN : 0.0);
         boolean powered = isPowered();
         boolean easeToStation = this.approachBraking && !blockedByTrain && !yieldingJunction && target != null && !wrap;
         if (!powered) {
-            double decel = this.config.acceleration;
+            double decel = this.config.accelPerTick();
             if (remaining > 1.0e-6) {
                 decel = Math.max(decel, (this.speed * this.speed) / (2.0 * remaining));
             }
             this.speed = Math.max(0.0, this.speed - decel);
         } else if (remaining <= brakingDistance) {
-            this.speed = Math.max(0.0, this.speed - this.config.acceleration);
+            this.speed = Math.max(0.0, this.speed - this.config.accelPerTick());
         } else if (easeToStation) {
             double span = Math.max(1.0e-3, stationArc - this.easeStartArc);
             double stopDist = Math.max(0.0, stationArc - this.headArc);
             double allowed = this.easeStartSpeed * Math.sqrt(stopDist / span);
             if (!Double.isFinite(allowed)) {
-                allowed = this.config.maxSpeed;
+                allowed = this.config.speedPerTick();
             }
-            this.speed = Math.min(this.speed + this.config.acceleration, Math.min(this.config.maxSpeed, allowed));
+            this.speed = Math.min(this.speed + this.config.accelPerTick(), Math.min(this.config.speedPerTick(), allowed));
         } else {
-            this.speed = Math.min(this.config.maxSpeed, this.speed + this.config.acceleration);
+            this.speed = Math.min(this.config.speedPerTick(), this.speed + this.config.accelPerTick());
         }
 
         this.headArc = Math.min(this.headArc + this.speed, targetArc);
@@ -701,6 +708,8 @@ public final class Consist {
             } else {
                 if (target != null) {
                     arriveAt(target);
+                } else if (deadEnd) {
+                    crash();
                 } else {
                     reverse(false);
                 }
@@ -708,6 +717,52 @@ public final class Consist {
             return;
         }
 
+    }
+
+    // True when the train crashes at the end of the track instead of turning around.
+    private boolean crashesAtEnd() {
+        return this.gated && this.furnaces && !this.path.isLoop();
+    }
+
+    // Stops the train dead at a dead end with a harmless blast and tells the riders and the owner, or every operator for a command train.
+    private void crash() {
+        this.speed = 0.0;
+        this.lit = false;
+        this.waitReason = "hit a dead end";
+        Vec3 pos = leadPos();
+        BlockPos at = BlockPos.containing(pos);
+        if (this.world.isLoaded(at)) {
+            this.world.sendParticles(ParticleTypes.EXPLOSION_EMITTER, pos.x, pos.y, pos.z, 1, 0.0, 0.0, 0.0, 0.0);
+            this.world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 4.0f, 1.0f);
+        }
+        Component message = Component.literal(
+            "Your metro train hit a dead end at " + at.getX() + " " + at.getY() + " " + at.getZ() + "."
+        );
+        List<ServerPlayer> told = new ArrayList<>();
+        for (int i = 0; i < this.carCount; i++) {
+            if (this.views[i] == null) {
+                continue;
+            }
+            for (Entity passenger : this.views[i].getPassengers()) {
+                if (passenger instanceof ServerPlayer player && !told.contains(player)) {
+                    told.add(player);
+                }
+            }
+        }
+        ServerPlayer owner = this.owner == null ? null : this.world.getServer().getPlayerList().getPlayer(this.owner);
+        if (owner != null && !told.contains(owner)) {
+            told.add(owner);
+        }
+        if (this.owner == null) {
+            for (ServerPlayer player : this.world.getServer().getPlayerList().getPlayers()) {
+                if (Commands.LEVEL_GAMEMASTERS.check(player.permissions()) && !told.contains(player)) {
+                    told.add(player);
+                }
+            }
+        }
+        for (ServerPlayer player : told) {
+            player.sendSystemMessage(message);
+        }
     }
 
     // True when the train has served every station and is circling a loop back toward the first.
@@ -718,7 +773,7 @@ public final class Consist {
 
     // Arc we must not pass because a train occupies the track ahead, or +infinity when the line is clear within our headway.
     private double blockingTrainHoldArc() {
-        double scanEnd = Math.min(this.path.length(), this.headArc + this.config.headway + CAR_SPACING + this.config.maxSpeed);
+        double scanEnd = Math.min(this.path.length(), this.headArc + this.config.headway + CAR_SPACING + this.config.speedPerTick());
         double reach = Math.max(0.0, scanEnd - this.headArc) + BLOCKER_REACH_MARGIN;
         Vec3 head = leadPos();
 
@@ -1214,7 +1269,7 @@ public final class Consist {
             car.setTrainLit(burning);
             car.setFlipped(this.flipped);
             car.setSpeed((float) this.speed);
-            car.setMaxSpeed((float) this.config.maxSpeed);
+            car.setMaxSpeed((float) this.config.speedPerTick());
             car.setHudAnnouncement(this.announcement);
             car.setHudStall(stall);
             for (Entity passenger : car.getPassengers()) {
@@ -1366,7 +1421,7 @@ public final class Consist {
             redrawIfUnseen();
             if (!this.approachBraking) {
                 this.easeStartArc = this.headArc;
-                this.easeStartSpeed = Math.max(this.speed, this.config.acceleration);
+                this.easeStartSpeed = Math.max(this.speed, this.config.accelPerTick());
             }
             this.approachBraking = true;
         }
@@ -1535,8 +1590,8 @@ public final class Consist {
 
     // Ticks to cover a distance from a starting speed and stop at its end, accelerating to top speed and braking at the configured rate.
     private static double runTicks(double distance, double fromSpeed, MetroConfig config) {
-        double accel = Math.max(1.0e-4, config.acceleration);
-        double top = Math.max(1.0e-3, config.maxSpeed);
+        double accel = Math.max(1.0e-4, config.accelPerTick());
+        double top = Math.max(1.0e-3, config.speedPerTick());
         double v0 = Math.min(fromSpeed, top);
         double speedUp = (top * top - v0 * v0) / (2.0 * accel);
         double slowDown = top * top / (2.0 * accel);
