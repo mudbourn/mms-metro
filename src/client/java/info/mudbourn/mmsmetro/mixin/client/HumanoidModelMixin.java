@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Poses a metro rider sitting upright with legs straight out along the car floor.
+// Poses a metro rider sitting upright with legs straight out and arms resting on the car's sides.
 @Mixin(HumanoidModel.class)
 public abstract class HumanoidModelMixin {
 
@@ -21,6 +21,20 @@ public abstract class HumanoidModelMixin {
     private static final float LEG_PITCH = (float) (-Math.PI / 2.0);
     @Unique
     private static final float LEG_SPLAY = (float) Math.toRadians(5.0);
+
+    // Forward reach and slight outward lift of each resting arm, in radians.
+    @Unique
+    private static final float ARM_REACH = (float) Math.toRadians(-70.0);
+    @Unique
+    private static final float ARM_REST = (float) Math.toRadians(15.0);
+
+    @Shadow
+    @Final
+    public ModelPart rightArm;
+
+    @Shadow
+    @Final
+    public ModelPart leftArm;
 
     @Shadow
     @Final
@@ -44,5 +58,14 @@ public abstract class HumanoidModelMixin {
         this.leftLeg.xRot = LEG_PITCH;
         this.leftLeg.yRot = -LEG_SPLAY;
         this.leftLeg.zRot = 0.0f;
+        if (state.isUsingItem || state.swingAnimation > 0.0f) {
+            return;
+        }
+        this.rightArm.xRot = ARM_REACH;
+        this.rightArm.yRot = 0.0f;
+        this.rightArm.zRot = ARM_REST;
+        this.leftArm.xRot = ARM_REACH;
+        this.leftArm.yRot = 0.0f;
+        this.leftArm.zRot = -ARM_REST;
     }
 }

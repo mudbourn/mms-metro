@@ -12,6 +12,9 @@ public abstract class HumanoidRenderStateMixin implements MetroSeated {
     @Unique
     private boolean mmsMetro$seated;
 
+    @Unique
+    private float mmsMetro$pitch;
+
     @Override
     public boolean mmsMetro$isSeated() {
         return this.mmsMetro$seated;
@@ -20,5 +23,15 @@ public abstract class HumanoidRenderStateMixin implements MetroSeated {
     @Override
     public void mmsMetro$setSeated(boolean seated) {
         this.mmsMetro$seated = seated;
+    }
+
+    @Override
+    public float mmsMetro$getPitch() {
+        return this.mmsMetro$pitch;
+    }
+
+    @Override
+    public void mmsMetro$setPitch(float pitch) {
+        this.mmsMetro$pitch = pitch;
     }
 }

@@ -6,4 +6,9 @@ public interface MetroSeated {
     boolean mmsMetro$isSeated();
 
     void mmsMetro$setSeated(boolean seated);
+
+    // Pitch in degrees of the car body the entity sits in.
+    float mmsMetro$getPitch();
+
+    void mmsMetro$setPitch(float pitch);
 }
