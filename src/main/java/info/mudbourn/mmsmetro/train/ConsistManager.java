@@ -110,7 +110,7 @@ public final class ConsistManager {
         }
         boolean sneakToggle = player.isSecondaryUseActive() && held.isEmpty();
         if (sneakToggle || ridesBehindPilot(player, car)) {
-            if (!train.isPaid() && !Commands.LEVEL_GAMEMASTERS.check(player.permissions())) {
+            if (!(player instanceof ServerPlayer server) || !train.canPilot(server)) {
                 player.sendOverlayMessage(Component.translatable("message.mms_metro.furnace_locked"));
                 return true;
             }

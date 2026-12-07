@@ -7,14 +7,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 // A trackside trigger that announces the upcoming stop and arms the ease-down braking; it stores an editable direction so it only heralds stops on its own side of the track. Terminus status is owned solely by the station block.
-public class SpeedBumpBlock extends BaseEntityBlock {
+public class SpeedBumpBlock extends FacingMarkerBlock {
 
     public SpeedBumpBlock(Properties settings) {
         super(settings);

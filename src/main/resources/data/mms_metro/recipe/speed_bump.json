@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "S": "mms_metro:rail_sensor",
+    "D": "minecraft:detector_rail"
+  },
+  "pattern": [
+    "III",
+    "ISI",
+    "DDD"
+  ],
+  "result": {
+    "count": 2,
+    "id": "mms_metro:speed_bump"
+  }
+}

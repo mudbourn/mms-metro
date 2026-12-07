@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "O": "minecraft:observer",
+    "R": "mms_metro:routing_circuit",
+    "V": "minecraft:lever"
+  },
+  "pattern": [
+    "IOI",
+    "IRI",
+    "IVI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:junction_block"
+  }
+}

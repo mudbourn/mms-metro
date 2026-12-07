@@ -533,9 +533,6 @@ public class MetroCarEntity extends Entity {
     private static final int MAX_PASSENGERS = SEAT_SLOTS.length;
     private static final double SEAT_HEIGHT = 0.35;
 
-    // Widest angle in degrees a rider can turn their head away from the way the car faces.
-    private static final float HEAD_TURN = 105.0f;
-
     @Override
     public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
         if (this.level().isClientSide()) {
@@ -559,22 +556,27 @@ public class MetroCarEntity extends Entity {
         return !this.isFurnace() && this.getPassengers().size() < MAX_PASSENGERS;
     }
 
-    // Seats each rider at a distinct slot rotated by the car's path heading.
+    // Seats each rider at a distinct slot rotated by the car's path heading and slope.
     @Override
     public Vec3 getPassengerRidingPosition(Entity passenger) {
         int index = this.getPassengers().indexOf(passenger);
         if (index < 0 || index >= SEAT_SLOTS.length) {
             index = 0;
         }
-        double forward = SEAT_SLOTS[index][0];
         double lateral = SEAT_SLOTS[index][1];
+        // Tilt the seat's forward offset and height with the car body on a slope.
+        double pitchRad = Math.toRadians(this.isFlipped() ? -this.getPathPitch() : this.getPathPitch());
+        double tiltSin = Math.sin(pitchRad);
+        double tiltCos = Math.cos(pitchRad);
+        double forward = SEAT_SLOTS[index][0] * tiltCos + SEAT_HEIGHT * tiltSin;
+        double height = SEAT_HEIGHT * tiltCos - SEAT_SLOTS[index][0] * tiltSin;
 
         double yawRad = Math.toRadians(this.getSeatYaw());
         double sin = Math.sin(yawRad);
         double cos = Math.cos(yawRad);
         double dx = -sin * forward + cos * lateral;
         double dz = cos * forward + sin * lateral;
-        return this.position().add(dx, SEAT_HEIGHT, dz);
+        return this.position().add(dx, height, dz);
     }
 
     // Heading the seats face, which stays with the car body when the train turns around.
@@ -593,15 +595,9 @@ public class MetroCarEntity extends Entity {
         clampRotation(passenger);
     }
 
-    // Turns the rider's body to the seat heading and keeps their head within reach of it.
+    // Turns the rider's body to the seat heading and leaves the camera free to look all the way round.
     private void clampRotation(Entity passenger) {
-        float seat = this.getSeatYaw();
-        passenger.setYBodyRot(seat);
-        float offset = Mth.wrapDegrees(passenger.getYRot() - seat);
-        float clamped = Mth.clamp(offset, -HEAD_TURN, HEAD_TURN);
-        passenger.yRotO += clamped - offset;
-        passenger.setYRot(passenger.getYRot() + clamped - offset);
-        passenger.setYHeadRot(passenger.getYRot());
+        passenger.setYBodyRot(this.getSeatYaw());
     }
 
     @Override

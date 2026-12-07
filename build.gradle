@@ -43,6 +43,9 @@ dependencies {
     compileOnly files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
     runtimeMods files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")
 
+    // Test-only client mods copied from the MMS Live instance.
+    runtimeMods fileTree(dir: "libs/26.3/dev-mods", include: "*.jar")
+
     // LambDynamicLights is optional; the runtime only joins the dev run.
     compileOnly "dev.lambdaurora.lambdynamiclights:lambdynamiclights-api:${project.lambdynlights_version}"
     localRuntime "dev.lambdaurora.lambdynamiclights:lambdynamiclights-runtime:${project.lambdynlights_version}"

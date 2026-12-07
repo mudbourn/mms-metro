@@ -13,8 +13,20 @@ public final class ModItems {
 
     public static Item METRO_SPAWNER;
 
+    public static Item RAIL_SENSOR;
+
+    public static Item SIGNAL_EMITTER;
+
+    public static Item PROCESSOR;
+
+    public static Item ROUTING_CIRCUIT;
+
     public static void register() {
         METRO_SPAWNER = register("metro_spawner", MetroSpawnerItem::new, new Item.Properties().durability(250));
+        RAIL_SENSOR = register("rail_sensor", Item::new, new Item.Properties());
+        SIGNAL_EMITTER = register("signal_emitter", Item::new, new Item.Properties());
+        PROCESSOR = register("processor", Item::new, new Item.Properties());
+        ROUTING_CIRCUIT = register("routing_circuit", Item::new, new Item.Properties());
     }
 
     private static Item register(String name, java.util.function.Function<Item.Properties, Item> factory,

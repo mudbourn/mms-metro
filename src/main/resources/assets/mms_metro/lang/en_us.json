@@ -16,8 +16,12 @@
   "message.mms_metro.furnace_fuelled": "Furnace fuelled",
   "message.mms_metro.furnace_on": "Furnace on",
   "message.mms_metro.furnace_off": "Furnace off",
-  "message.mms_metro.furnace_locked": "Only a paid train can be switched by hand",
+  "message.mms_metro.furnace_locked": "Only the train's owner or an operator can pilot it",
   "message.mms_metro.not_parked": "Stop the train before taking it apart",
   "message.mms_metro.wrench_needs": "Still needs %s",
-  "message.mms_metro.wrench_no_path": "No rail path here"
+  "message.mms_metro.wrench_no_path": "No rail path here",
+  "item.mms_metro.rail_sensor": "Rail Sensor",
+  "item.mms_metro.signal_emitter": "Signal Emitter",
+  "item.mms_metro.routing_circuit": "Routing Circuit",
+  "item.mms_metro.processor": "Processor"
 }

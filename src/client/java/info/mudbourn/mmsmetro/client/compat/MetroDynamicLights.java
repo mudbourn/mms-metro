@@ -13,11 +13,8 @@ import net.minecraft.world.entity.Entity;
 // Lights the world around a burning train when LambDynamicLights is installed.
 public final class MetroDynamicLights implements DynamicLightsInitializer, EntityLuminance {
 
-    // Light from a burning pilot furnace, matching a lit blast furnace block.
-    private static final int FURNACE_LIGHT = 13;
-
-    // Light from a passenger car of a burning train.
-    private static final int CAR_LIGHT = 7;
+    // Light from every car of a burning train, matching a lit blast furnace block.
+    private static final int TRAIN_LIGHT = 13;
 
     private static final Identifier ID = Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "metro_car_light");
 
@@ -42,9 +39,6 @@ public final class MetroDynamicLights implements DynamicLightsInitializer, Entit
         if (!(entity instanceof MetroCarEntity car)) {
             return 0;
         }
-        if (car.isFurnaceLit()) {
-            return FURNACE_LIGHT;
-        }
-        return car.isTrainLit() ? CAR_LIGHT : 0;
+        return car.isFurnaceLit() || car.isTrainLit() ? TRAIN_LIGHT : 0;
     }
 }

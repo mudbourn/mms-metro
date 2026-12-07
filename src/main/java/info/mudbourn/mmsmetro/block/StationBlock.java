@@ -7,14 +7,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 // A placed station marker that trains register against and dwell at.
-public class StationBlock extends BaseEntityBlock {
+public class StationBlock extends FacingMarkerBlock {
 
     public StationBlock(Properties settings) {
         super(settings);

@@ -63,6 +63,9 @@ public class MetroSpawnerItem extends Item {
             return InteractionResult.FAIL;
         }
 
+        if (player != null) {
+            train.setOwner(player.getUUID());
+        }
         if (!free) {
             train.setPaid(true);
             Inventory inventory = player.getInventory();

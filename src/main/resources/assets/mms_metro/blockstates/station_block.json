@@ -1,7 +1,19 @@
 {
   "variants": {
-    "": {
+    "facing=north": {
       "model": "mms_metro:block/station_block"
+    },
+    "facing=east": {
+      "model": "mms_metro:block/station_block",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "mms_metro:block/station_block",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "mms_metro:block/station_block",
+      "y": 270
     }
   }
 }

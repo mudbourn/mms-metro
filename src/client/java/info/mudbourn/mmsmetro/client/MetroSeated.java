@@ -11,4 +11,9 @@ public interface MetroSeated {
     float mmsMetro$getPitch();
 
     void mmsMetro$setPitch(float pitch);
+
+    // Degrees the car's seat heading turns past the entity's body heading.
+    float mmsMetro$getYawOffset();
+
+    void mmsMetro$setYawOffset(float yawOffset);
 }

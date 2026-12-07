@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "mms_metro:processor",
+    "H": "minecraft:hopper"
+  },
+  "pattern": [
+    "III",
+    "IPI",
+    "IHI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:station_block"
+  }
+}

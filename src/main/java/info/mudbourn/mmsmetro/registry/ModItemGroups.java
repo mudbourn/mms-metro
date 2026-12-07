@@ -28,6 +28,10 @@ public final class ModItemGroups {
                 entries.accept(ModBlocks.SPEAKER);
                 entries.accept(ModBlocks.SPEED_BUMP);
                 entries.accept(ModBlocks.JUNCTION);
+                entries.accept(ModItems.RAIL_SENSOR);
+                entries.accept(ModItems.SIGNAL_EMITTER);
+                entries.accept(ModItems.PROCESSOR);
+                entries.accept(ModItems.ROUTING_CIRCUIT);
             })
             .build());
     }

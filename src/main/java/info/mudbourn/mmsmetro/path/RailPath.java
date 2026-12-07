@@ -323,6 +323,7 @@ public final class RailPath {
         for (int i = 0; i < stationList.size(); i++) {
             path.stations.add(PathStation.fromNbt(stationList.getCompoundOrEmpty(i)));
         }
+        path.dropSeamTwins();
         ListTag bumpList = nbt.getListOrEmpty("Bumps");
         for (int i = 0; i < bumpList.size(); i++) {
             path.bumps.add(PathBump.fromNbt(bumpList.getCompoundOrEmpty(i)));
@@ -338,6 +339,17 @@ public final class RailPath {
         return path;
     }
 
+    // Keeps one stop for a station block bound on both sides of a loop's seam, the one just before it.
+    private void dropSeamTwins() {
+        if (!this.loop) {
+            return;
+        }
+        this.stations.removeIf(early -> this.stations.stream().anyMatch(late -> late != early
+            && late.pos().equals(early.pos())
+            && late.arc() > early.arc()
+            && (early.arc() - this.loopStartArc) + (this.length - late.arc()) <= PASS_GAP));
+    }
+
     // Rebuilds the station and bump lists from raw marks; arc positions come from the fixed cumulative table.
     private void resolveMarks(List<StationMark> marks, List<BumpMark> bumpMarks) {
         this.stations.clear();
@@ -350,6 +362,7 @@ public final class RailPath {
             }
         }
         this.stations.sort((a, b) -> Double.compare(a.arc(), b.arc()));
+        dropSeamTwins();
 
         this.bumps.clear();
         for (BumpMark bump : bumpMarks) {
@@ -824,8 +837,9 @@ public final class RailPath {
         return null;
     }
 
+    // Point on the rail's top surface at the middle of its block, flat or sloped.
     private static Vec3 centerPoint(BlockPos pos, boolean ascending) {
-        double y = pos.getY() + (ascending ? 0.5 : 0.0625);
+        double y = pos.getY() + (ascending ? 0.5625 : 0.0625);
         return new Vec3(pos.getX() + 0.5, y, pos.getZ() + 0.5);
     }
 

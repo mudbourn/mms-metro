@@ -32,15 +32,15 @@ public final class ModBlocks {
 
     public static void register() {
         STATION = register("station_block", StationBlock::new,
-            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK));
         ADMIN_STATION = register("admin_station", AdminStationBlock::new,
             operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
         SPEAKER = register("speaker_block", SpeakerBlock::new,
-            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK)));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK));
         SPEED_BUMP = register("speed_bump", SpeedBumpBlock::new,
-            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
         JUNCTION = register("junction_block", JunctionBlock::new,
-            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)));
+            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
     }
 
     // Command-block-style strength: unbreakable and blast-proof for anyone in survival, still removable in creative.

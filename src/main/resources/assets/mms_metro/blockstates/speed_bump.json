@@ -1,5 +1,19 @@
 {
   "variants": {
-    "": { "model": "mms_metro:block/speed_bump" }
+    "facing=north": {
+      "model": "mms_metro:block/speed_bump"
+    },
+    "facing=east": {
+      "model": "mms_metro:block/speed_bump",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "mms_metro:block/speed_bump",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "mms_metro:block/speed_bump",
+      "y": 270
+    }
   }
 }

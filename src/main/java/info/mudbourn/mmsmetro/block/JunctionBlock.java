@@ -7,14 +7,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 // Placed under a rail node, this routes the path walker by the direction a train arrives on, so a Spanish-solution terminus can send arrivals and departures down separate tracks instead of the walker greedily doubling back.
-public class JunctionBlock extends BaseEntityBlock {
+public class JunctionBlock extends FacingMarkerBlock {
 
     public JunctionBlock(Properties settings) {
         super(settings);

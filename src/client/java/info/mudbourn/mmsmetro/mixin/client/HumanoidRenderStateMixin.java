@@ -15,6 +15,9 @@ public abstract class HumanoidRenderStateMixin implements MetroSeated {
     @Unique
     private float mmsMetro$pitch;
 
+    @Unique
+    private float mmsMetro$yawOffset;
+
     @Override
     public boolean mmsMetro$isSeated() {
         return this.mmsMetro$seated;
@@ -33,5 +36,15 @@ public abstract class HumanoidRenderStateMixin implements MetroSeated {
     @Override
     public void mmsMetro$setPitch(float pitch) {
         this.mmsMetro$pitch = pitch;
+    }
+
+    @Override
+    public float mmsMetro$getYawOffset() {
+        return this.mmsMetro$yawOffset;
+    }
+
+    @Override
+    public void mmsMetro$setYawOffset(float yawOffset) {
+        this.mmsMetro$yawOffset = yawOffset;
     }
 }

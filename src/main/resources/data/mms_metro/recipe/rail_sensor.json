@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:redstone",
+    "minecraft:amethyst_shard",
+    "minecraft:copper_ingot",
+    "minecraft:detector_rail"
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:rail_sensor"
+  }
+}
