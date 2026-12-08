@@ -13,6 +13,7 @@ import info.mudbourn.mmsmetro.registry.ModTickets;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import info.mudbourn.mmsmetro.station.StationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.world.SpawnGuard;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -41,6 +42,7 @@ public class MmsMetro implements ModInitializer {
 
         ConsistManager.init();
         StationIndex.init();
+        SpawnGuard.init();
         MetroNetworking.register();
         if (FabricLoader.getInstance().isModLoaded("computercraft")) {
             MetroComputerCraft.register();

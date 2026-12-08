@@ -2,6 +2,7 @@ package info.mudbourn.mmsmetro.mixin;
 
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import info.mudbourn.mmsmetro.train.MetroState;
+import info.mudbourn.mmsmetro.world.SpawnGuard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProgressListener;
@@ -21,9 +22,10 @@ public abstract class ServerWorldMixin {
         ConsistManager.dismountMobs((ServerLevel) (Object) this);
     }
 
-    // Marks the paths through the changed block for rebake.
+    // Marks the paths through the changed block for rebake and drops a removed marker from the spawn guard.
     @Inject(method = "updatePOIOnBlockStateChange", at = @At("HEAD"))
     private void mmsMetro$markPathsDirty(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
         MetroState.onBlockChanged((ServerLevel) (Object) this, pos, oldState, newState);
+        SpawnGuard.onBlockChanged((ServerLevel) (Object) this, pos, oldState, newState);
     }
 }

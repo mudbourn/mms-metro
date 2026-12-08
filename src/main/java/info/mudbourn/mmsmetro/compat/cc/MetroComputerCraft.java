@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.compat.cc;
 
+import dan200.computercraft.api.ComputerCraftAPI;
 import dan200.computercraft.api.peripheral.PeripheralLookup;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
@@ -29,6 +30,7 @@ public final class MetroComputerCraft {
             (station, side) -> new StationPeripheral(station),
             ModBlockEntities.STATION
         );
+        ComputerCraftAPI.registerAPIFactory(MetroAlertAPI::new);
         ServerBlockEntityEvents.BLOCK_ENTITY_LOAD.register((blockEntity, world) -> {
             if (blockEntity instanceof StationBlockEntity station) {
                 PENDING.computeIfAbsent(world, w -> new ArrayList<>()).add(station.getBlockPos());
