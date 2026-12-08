@@ -312,7 +312,10 @@ public final class MetroState extends SavedData {
         if (old == null) {
             return;
         }
-        RailPath fresh = bake(key, loadedOnly);
+        RailPath fresh = loadedOnly ? RailPath.rebuildLoaded(this.world, old, RailPath.MAX_NODES) : bake(key, false);
+        if (fresh != null && loadedOnly) {
+            fresh.bakeReverses();
+        }
         if (fresh == null) {
             this.dirty.add(key);
             return;

@@ -523,9 +523,21 @@ public final class RailPath {
 
         private boolean missed;
 
-        private Walk(Level world, boolean strict) {
+        private int misses;
+
+        private boolean strandedAt;
+
+        // The path this walk rebakes, followed through chunks that are not loaded; null for a fresh bake.
+        private final RailPath fallback;
+
+        private Walk(Level world, boolean strict, RailPath fallback) {
             this.world = world;
             this.strict = strict;
+            this.fallback = fallback;
+        }
+
+        private boolean isLoaded(BlockPos pos) {
+            return !this.strict || this.world.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
         }
 
         private boolean loaded(BlockPos pos) {
@@ -537,6 +549,7 @@ public final class RailPath {
                 return true;
             }
             this.missed = true;
+            this.misses++;
             return false;
         }
 
@@ -553,14 +566,21 @@ public final class RailPath {
 
     // Walks the rails from a start block and bakes the path, loading chunks as needed.
     public static RailPath build(Level world, BlockPos start, Direction initialDir, int maxNodes) {
-        return walkRails(new Walk(world, false), start, initialDir, maxNodes);
+        return walkRails(new Walk(world, false, null), start, initialDir, maxNodes);
     }
 
     // Like build, but returns null instead of loading a chunk that is not loaded.
     public static RailPath buildLoaded(Level world, BlockPos start, Direction initialDir, int maxNodes) {
-        Walk walk = new Walk(world, true);
+        Walk walk = new Walk(world, true, null);
         RailPath path = walkRails(walk, start, initialDir, maxNodes);
         return walk.missed ? null : path;
+    }
+
+    // Rebakes a path without loading chunks, keeping the old track and markers where chunks are not loaded; null when the walk stops at an unloaded chunk the old path does not explain.
+    public static RailPath rebuildLoaded(Level world, RailPath old, int maxNodes) {
+        Walk walk = new Walk(world, true, old);
+        RailPath path = walkRails(walk, old.key.origin(), old.key.dir(), maxNodes);
+        return walk.strandedAt ? null : path;
     }
 
     private static RailPath walkRails(Walk walk, BlockPos start, Direction initialDir, int maxNodes) {
@@ -588,15 +608,28 @@ public final class RailPath {
         RailShape currentShape = startShape;
         boolean loop = false;
         int loopStartIndex = 0;
+        RailPath old = walk.fallback;
+        boolean aligned = old != null && !old.nodes.isEmpty() && old.nodes.get(0).equals(start);
+        int spliceIndex = -1;
 
         for (int n = 0; n < maxNodes; n++) {
-            BlockPos next = step(walk, current, currentShape, travel);
-            if (next == null) {
+            int at = nodes.size();
+            if (aligned && at < old.nodes.size() && !walk.isLoaded(old.nodes.get(at))) {
+                spliceIndex = at;
+                for (int i = at; i < old.nodes.size(); i++) {
+                    nodes.add(old.nodes.get(i));
+                    points.add(old.points.get(i));
+                }
+                loop = old.loop;
+                loopStartIndex = old.loopStartIndex;
                 break;
             }
 
-            RailShape nextShape = railShape(walk, next);
+            int missesBefore = walk.misses;
+            BlockPos next = step(walk, current, currentShape, travel);
+            RailShape nextShape = next == null ? null : railShape(walk, next);
             if (nextShape == null) {
+                walk.strandedAt = walk.misses > missesBefore;
                 break;
             }
 
@@ -616,6 +649,7 @@ public final class RailPath {
 
             points.add(centerPoint(next, nextShape.isSlope()));
             nodes.add(next.immutable());
+            aligned = aligned && at < old.nodes.size() && old.nodes.get(at).equals(next);
             if (hasJunction(walk, next)) {
                 junctionIndices.add(nodes.size() - 1);
             }
@@ -631,6 +665,9 @@ public final class RailPath {
         }
 
         scanMarks(walk, nodes, marks, bumpMarks);
+        if (old != null) {
+            keepUnseenMarks(walk, old, nodes, marks, bumpMarks);
+        }
         RailPath path = new RailPath(key, points, nodes, loop, loopStartIndex);
         for (int index : junctionIndices) {
             if (index < path.cumulative.length) {
@@ -641,6 +678,14 @@ public final class RailPath {
                 path.junctions.add(new PathJunction(path.cumulative[index], rail, station));
             }
         }
+        if (spliceIndex >= 0) {
+            for (PathJunction junction : old.junctions) {
+                int index = old.nodeIndexAt(junction.arc());
+                if (index >= spliceIndex && index < path.cumulative.length) {
+                    path.junctions.add(new PathJunction(path.cumulative[index], junction.rail(), junction.station()));
+                }
+            }
+        }
         path.resolveMarks(marks, bumpMarks);
         MmsMetro.LOGGER.debug("[path] built {} nodes, length {}, loop {}", nodes.size(), path.length, loop);
         return path;
@@ -648,6 +693,48 @@ public final class RailPath {
 
     private static boolean hasJunction(Walk walk, BlockPos node) {
         return walk.loaded(node) && walk.world.getBlockEntity(node.below()) instanceof JunctionBlockEntity;
+    }
+
+    // Carries over the old path's stations and bumps that sit in chunks the walk could not scan, on nodes the walk still shares with it.
+    private static void keepUnseenMarks(Walk walk, RailPath old, List<BlockPos> nodes,
+                                        List<StationMark> outStations, List<BumpMark> outBumps) {
+        for (PathStation station : old.stations) {
+            int index = sharedIndex(old, nodes, station.arc());
+            if (index < 0 || walk.isLoaded(station.pos())) {
+                continue;
+            }
+            outStations.add(new StationMark(index, station.dwellTicks(), station.pos(), station.terminus(),
+                station.name(), station.line(), station.direction(), station.nextStation(),
+                station.exitDirection(), station.hub(), station.transferLine(), station.lineColor(), station.speaker()));
+        }
+        for (PathBump bump : old.bumps) {
+            int index = sharedIndex(old, nodes, bump.arc());
+            if (index < 0 || boxScanned(walk, nodes.get(index), BUMP_H_RADIUS)) {
+                continue;
+            }
+            boolean taken = false;
+            for (BumpMark mark : outBumps) {
+                taken |= mark.nodeIndex == index;
+            }
+            for (PathStation station : old.stations) {
+                if (!taken && station.pos().equals(bump.stationPos())) {
+                    outBumps.add(new BumpMark(index, old.stationKey(station)));
+                    taken = true;
+                }
+            }
+        }
+    }
+
+    // The node index an arc on the old path sits at, or -1 when the new walk does not run through that same node.
+    private static int sharedIndex(RailPath old, List<BlockPos> nodes, double arc) {
+        int index = old.nodeIndexAt(arc);
+        return index >= 0 && index < nodes.size() && nodes.get(index).equals(old.nodes.get(index)) ? index : -1;
+    }
+
+    // True when every chunk within a radius of a block is loaded, so a scan there saw all its markers.
+    private static boolean boxScanned(Walk walk, BlockPos center, int radius) {
+        return walk.isLoaded(center.offset(-radius, 0, -radius)) && walk.isLoaded(center.offset(radius, 0, -radius))
+            && walk.isLoaded(center.offset(-radius, 0, radius)) && walk.isLoaded(center.offset(radius, 0, radius));
     }
 
     // Node-index gap beyond which two hits on one marker count as separate passes of the track.

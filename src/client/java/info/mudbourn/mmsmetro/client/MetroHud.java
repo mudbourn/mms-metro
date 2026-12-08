@@ -48,7 +48,10 @@ public final class MetroHud {
             rows.add(new Line(direction, WHITE, false));
         }
         String nextLabel = waiting ? "Now at" : (arriving ? "Arriving at" : "Next stop");
-        if (!stall.isEmpty()) {
+        if (stall.equals(MetroCarEntity.STALL_CLEARED)) {
+            rows.add(new Line("Stopped: Stalling for train buffer", LABEL, false));
+            rows.add(new Line("Blockage cleared, please wait for this buffer pass to finish.", WHITE, false));
+        } else if (!stall.isEmpty()) {
             rows.add(new Line("Stopped: Stalling for train buffer", LABEL, false));
             rows.add(new Line("A potential collision has been prevented.", WHITE, false));
             rows.add(new Line("Please wait for the train at " + stall + " to depart.", WHITE, false));

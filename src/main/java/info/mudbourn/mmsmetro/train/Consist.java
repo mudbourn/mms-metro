@@ -15,6 +15,7 @@ import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import info.mudbourn.mmsmetro.block.AdminStationBlock;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -164,6 +165,9 @@ public final class Consist {
     private int departTimer;
 
     private int bufferHold;
+
+    // True once the train this one is buffered behind has moved off during the current hold.
+    private boolean blockageCleared;
 
     // The train found blocking the track ahead by the last headway check, or null when the line was clear.
     private Consist blocker;
@@ -621,6 +625,9 @@ public final class Consist {
             this.bufferHold--;
             this.speed = 0.0;
             this.waitReason = "behind a train";
+            if (this.blocker == null || this.blocker.speed > 1.0e-4 || !this.state.trains().contains(this.blocker)) {
+                this.blockageCleared = true;
+            }
             return;
         }
 
@@ -700,8 +707,9 @@ public final class Consist {
             if (blockedByTrain) {
                 this.waitReason = "behind a train";
                 if (this.bufferHold <= 0) {
-                    playFromLead(ModSounds.BUFFER_WAIT, 0.8f);
+                    playFromPilot(ModSounds.BUFFER_WAIT, 0.8f);
                 }
+                this.blockageCleared = false;
                 this.bufferHold = BUFFER_HOLD_TICKS;
             } else if (yieldingJunction) {
                 this.waitReason = "yielding at a junction";
@@ -935,7 +943,7 @@ public final class Consist {
             this.heldAtPlatform = true;
             this.waitReason = "held at the platform by a train ahead";
             this.dwellTimer = this.currentDwellTicks;
-            playFromLead(ModSounds.BUFFER_WAIT, 0.8f);
+            playFromPilot(ModSounds.BUFFER_WAIT, 0.8f);
             return;
         }
 
@@ -1060,6 +1068,9 @@ public final class Consist {
         boolean stalled = this.bufferHold > 0 || (this.heldAtPlatform && this.phase == Phase.DWELLING);
         if (!stalled || this.blocker == null) {
             return "";
+        }
+        if (this.bufferHold > 0 && this.blockageCleared) {
+            return MetroCarEntity.STALL_CLEARED;
         }
         BlockPos pos = this.blocker.headBlock();
         return pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
@@ -1690,6 +1701,18 @@ public final class Consist {
             return;
         }
         this.world.playSound(null, pos.x, pos.y, pos.z, sound, SoundSource.NEUTRAL, volume, 1.0f);
+        redrawIfUnseen();
+    }
+
+    // Plays a sound bound to the pilot car so it travels with the train, falling back to the lead position when the car is not spawned.
+    private void playFromPilot(SoundEvent sound, float volume) {
+        MetroCarEntity pilot = this.views.length > 0 ? this.views[0] : null;
+        if (pilot == null || pilot.isRemoved()) {
+            playFromLead(sound, volume);
+            return;
+        }
+        this.world.playSeededSound(null, pilot, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+            SoundSource.NEUTRAL, volume, 1.0f, this.world.getRandom().nextLong());
         redrawIfUnseen();
     }
 

@@ -61,6 +61,9 @@ public class MetroCarEntity extends Entity {
     private static final EntityDataAccessor<Integer> HUD_LINE_COLOR =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.INT);
 
+    // Stall text sent once the train ahead has moved off but the buffer hold still runs.
+    public static final String STALL_CLEARED = "cleared";
+
     // Block of the train this one is stalled behind, as "x, y, z", or empty when it is not stalled.
     private static final EntityDataAccessor<String> HUD_STALL =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.STRING);
