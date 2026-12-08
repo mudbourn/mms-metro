@@ -22,11 +22,15 @@ public final class ModSounds {
     // Plays as a train pulls away from a station.
     public static SoundEvent DEPARTURE;
 
+    // Steam hiss as a train's furnace is lit.
+    public static SoundEvent FURNACE_START;
+
     public static void register() {
         TRAIN_INCOMING = register("train_incoming");
         ARRIVAL = register("arrival");
         BUFFER_WAIT = register("buffer_wait");
         DEPARTURE = register("departure");
+        FURNACE_START = register("furnace_start");
     }
 
     private static SoundEvent register(String name) {

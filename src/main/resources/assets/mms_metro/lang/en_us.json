@@ -8,6 +8,7 @@
   "subtitles.mms_metro.train_incoming": "Train approaching",
   "subtitles.mms_metro.arrival": "Train arriving",
   "subtitles.mms_metro.buffer_wait": "Train waiting",
+  "subtitles.mms_metro.furnace_start": "Train furnace hisses",
   "subtitles.mms_metro.departure": "Train departing",
   "item.mms_metro.metro_spawner": "Metro Wrench",
   "entity.mms_metro.metro_car": "Metro Car",

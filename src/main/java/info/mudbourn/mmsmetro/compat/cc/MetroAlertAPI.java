@@ -3,13 +3,9 @@ package info.mudbourn.mmsmetro.compat.cc;
 import dan200.computercraft.api.lua.IComputerSystem;
 import dan200.computercraft.api.lua.ILuaAPI;
 import dan200.computercraft.api.lua.LuaFunction;
-import info.mudbourn.mmsmetro.MmsMetro;
-import net.minecraft.ChatFormatting;
+import info.mudbourn.mmsmetro.util.MetroAlerts;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.Permissions;
 
 // The "metro" global on every computer, so signs can tell operators when they stop working.
 public final class MetroAlertAPI implements ILuaAPI {
@@ -50,15 +46,7 @@ public final class MetroAlertAPI implements ILuaAPI {
         BlockPos pos = this.computer.getPosition();
         String label = this.computer.getLabel();
         String source = "Computer #" + this.computer.getID() + (label != null ? " \"" + label + "\"" : "")
-            + " at " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
-        MmsMetro.LOGGER.warn("[metro sign] {}: {}", source, text);
-        Component line = Component.literal("[Metro] ").withStyle(ChatFormatting.GOLD)
-            .append(Component.literal(source + ": ").withStyle(ChatFormatting.GRAY))
-            .append(Component.literal(text).withStyle(ChatFormatting.WHITE));
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
-                player.sendSystemMessage(line);
-            }
-        }
+            + " at " + MetroAlerts.at(pos);
+        MetroAlerts.toOperators(server, source, text);
     }
 }

@@ -11,6 +11,7 @@ import info.mudbourn.mmsmetro.path.PathStation;
 import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.registry.ModEntities;
 import info.mudbourn.mmsmetro.registry.ModSounds;
+import info.mudbourn.mmsmetro.util.MetroAlerts;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import info.mudbourn.mmsmetro.block.AdminStationBlock;
 import net.minecraft.commands.Commands;
@@ -60,6 +61,9 @@ public final class Consist {
 
     // Fixed hold served when caught behind a train, in ticks.
     private static final int BUFFER_HOLD_TICKS = 200;
+
+    // Shortest gap between two collision alerts from one train.
+    private static final long COLLISION_ALERT_TICKS = 1200L;
 
     // Slack, in blocks, added to the blocker scan window.
     private static final double BLOCKER_REACH_MARGIN = 4.0;
@@ -165,6 +169,8 @@ public final class Consist {
     private int departTimer;
 
     private int bufferHold;
+
+    private long lastCollisionAlert = -COLLISION_ALERT_TICKS;
 
     // True once the train this one is buffered behind has moved off during the current hold.
     private boolean blockageCleared;
@@ -441,6 +447,11 @@ public final class Consist {
     // Flips the furnace switch and returns the new state.
     public boolean toggleFurnace() {
         this.lit = !this.lit;
+        if (this.lit) {
+            playFromPilot(ModSounds.FURNACE_START, 1.0f);
+        } else {
+            playFromPilot(SoundEvents.GRINDSTONE_USE, 1.0f);
+        }
         if (this.lit && this.phase != Phase.DWELLING) {
             refreshDirection();
             this.announcement = buildDepartAnnouncement();
@@ -708,6 +719,8 @@ public final class Consist {
                 this.waitReason = "behind a train";
                 if (this.bufferHold <= 0) {
                     playFromPilot(ModSounds.BUFFER_WAIT, 0.8f);
+                    brakeSparks();
+                    alertCollision();
                 }
                 this.blockageCleared = false;
                 this.bufferHold = BUFFER_HOLD_TICKS;
@@ -743,9 +756,6 @@ public final class Consist {
             this.world.sendParticles(ParticleTypes.EXPLOSION_EMITTER, pos.x, pos.y, pos.z, 1, 0.0, 0.0, 0.0, 0.0);
             this.world.playSound(null, pos.x, pos.y, pos.z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 4.0f, 1.0f);
         }
-        Component message = Component.literal(
-            "Your metro train hit a dead end at " + at.getX() + " " + at.getY() + " " + at.getZ() + "."
-        );
         List<ServerPlayer> told = new ArrayList<>();
         for (int i = 0; i < this.carCount; i++) {
             if (this.views[i] == null) {
@@ -763,14 +773,51 @@ public final class Consist {
         }
         if (this.owner == null) {
             for (ServerPlayer player : this.world.getServer().getPlayerList().getPlayers()) {
-                if (Commands.LEVEL_GAMEMASTERS.check(player.permissions()) && !told.contains(player)) {
+                if (MetroAlerts.isOperator(player) && !told.contains(player)) {
                     told.add(player);
                 }
             }
         }
-        for (ServerPlayer player : told) {
-            player.sendSystemMessage(message);
+        MetroAlerts.toPlayers(told, trainName(), "hit a dead end at " + MetroAlerts.at(at));
+    }
+
+    // Grinds the wheels on a hard stop behind a train: a grindstone screech and white sparks at each car's wheels.
+    private void brakeSparks() {
+        playFromPilot(SoundEvents.GRINDSTONE_USE, 1.0f);
+        var random = this.world.getRandom();
+        for (int i = 0; i < this.carCount; i++) {
+            for (double end : new double[] { -0.35, 0.35 }) {
+                PathPoint point = this.path.sample(wrapArc(carArc(i) + end * CAR_SPACING));
+                double yaw = Math.toRadians(point.yaw());
+                double sideX = Math.cos(yaw);
+                double sideZ = Math.sin(yaw);
+                for (int side = -1; side <= 1; side += 2) {
+                    Vec3 wheel = point.pos().add(sideX * side * 0.55, 0.15, sideZ * side * 0.55);
+                    if (!this.world.isLoaded(BlockPos.containing(wheel))) {
+                        continue;
+                    }
+                    this.world.sendParticles(ParticleTypes.FIREWORK, wheel.x, wheel.y, wheel.z,
+                        3 + random.nextInt(3), 0.15, 0.05, 0.15, 0.08);
+                }
+            }
         }
+    }
+
+    // How alerts name this train: its short id and line.
+    private String trainName() {
+        return "Train " + this.id.toString().substring(0, 8)
+            + (this.currentLine.isEmpty() ? "" : " on line " + this.currentLine);
+    }
+
+    // Tells operators the train ran into the one ahead, at most once a minute per train.
+    private void alertCollision() {
+        long now = this.world.getGameTime();
+        if (now - this.lastCollisionAlert < COLLISION_ALERT_TICKS || this.blocker == null) {
+            return;
+        }
+        this.lastCollisionAlert = now;
+        MetroAlerts.toOperators(this.world.getServer(), trainName(),
+            "ran into " + this.blocker.trainName() + " at " + MetroAlerts.at(headBlock()));
     }
 
     // True when the train has served every station and is circling a loop back toward the first.
@@ -955,7 +1002,7 @@ public final class Consist {
         if (this.reverseAfterDwell && nextStation() != null) {
             this.state.terminus(nextStation().pos()).depart(this.id, this.world.getGameTime());
         }
-        playFromLead(ModSounds.DEPARTURE, 1.0f);
+        playFromPilot(ModSounds.DEPARTURE, 1.0f);
         applyDepartureDirection(nextStation());
         this.departing = true;
         this.departTimer = DEPART_DELAY_TICKS;

@@ -22,5 +22,12 @@
     "sounds": [
       "mms_metro:departure"
     ]
+  },
+  "furnace_start": {
+    "category": "neutral",
+    "subtitle": "subtitles.mms_metro.furnace_start",
+    "sounds": [
+      "mms_metro:furnace_start"
+    ]
   }
 }

@@ -22,7 +22,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BaseRailBlock;
+import info.mudbourn.mmsmetro.MmsMetro;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.function.Predicate;
 
@@ -31,6 +32,9 @@ public final class JunctionRailModels {
 
     // The model whose one texture is stitched onto the block atlas and read back as the swap target.
     private static final Identifier JUNCTION_RAIL_MODEL = Identifier.fromNamespaceAndPath("mms_metro", "block/junction_rail");
+
+    // The junction skin texture on the block atlas.
+    private static final Identifier JUNCTION_RAIL_TEXTURE = Identifier.fromNamespaceAndPath("mms_metro", "block/junction_rail");
 
     // Handle to the baked junction-rail model, so its atlas sprite can be fetched once the atlas exists.
     private static final ExtraModelKey<BlockStateModel> JUNCTION_RAIL_KEY =
@@ -55,7 +59,7 @@ public final class JunctionRailModels {
         ModelLoadingPlugin.register(ctx -> {
             ctx.addModel(JUNCTION_RAIL_KEY, SimpleUnbakedExtraModel.blockStateModel(JUNCTION_RAIL_MODEL));
             ctx.modifyBlockModelOnLoad().register((model, context) -> {
-                if (context.state().is(Blocks.RAIL)) {
+                if (context.state().getBlock() instanceof BaseRailBlock) {
                     return new UnbakedJunctionRail(model);
                 }
                 return model;
@@ -72,14 +76,16 @@ public final class JunctionRailModels {
             return false;
         }
         Minecraft client = Minecraft.getInstance();
-        BlockStateModel baked = client.getModelManager().getModel(JUNCTION_RAIL_KEY);
-        if (baked == null) {
+        TextureAtlas blockAtlas;
+        try {
+            blockAtlas = client.getAtlasManager().getAtlasOrThrow(TextureAtlas.LOCATION_BLOCKS);
+        } catch (RuntimeException e) {
             return false;
         }
-        TextureAtlasSprite sprite = baked.particleMaterial().sprite();
-        AbstractTexture atlas = client.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS);
-        if (sprite == null || !(atlas instanceof TextureAtlas blockAtlas)) {
+        TextureAtlasSprite sprite = blockAtlas.getSprite(JUNCTION_RAIL_TEXTURE);
+        if (sprite == null || sprite == blockAtlas.missingSprite()) {
             failed = true;
+            MmsMetro.LOGGER.warn("Junction rail texture {} is missing from the block atlas", JUNCTION_RAIL_TEXTURE);
             return false;
         }
         targetSprite = sprite;
