@@ -92,3 +92,12 @@ tasks.register("syncRuntimeMods") {
         dependsOn "syncRuntimeMods"
     }
 }
+
+tasks.register("pruneOwnRunJar") {
+    doLast {
+        ["run/mods", "run/alice/mods", "run/bob/mods"].each { dir ->
+            delete fileTree(dir) { include "${project.base.archivesName.get()}-*.jar" }
+        }
+    }
+}
+tasks.withType(net.fabricmc.loom.task.RunGameTask).configureEach { dependsOn "pruneOwnRunJar" }
