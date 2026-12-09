@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.command;
 
+import info.mudbourn.mmsmetro.util.MetroAlerts;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -15,9 +16,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -136,7 +135,7 @@ public final class MetroCommand {
         BlockPos base = BlockPos.containing(source.getPosition());
         BlockPos rail = ConsistManager.findRail(world, base);
         if (rail == null) {
-            source.sendFailure(Component.literal("No rail found under you."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "No rail found under you."));
             return 0;
         }
 
@@ -145,11 +144,11 @@ public final class MetroCommand {
         int count = cars > 0 ? Math.max(2, cars) : MmsMetro.config().trainCars();
         Consist consist = ConsistManager.spawn(world, rail, facing, count, MmsMetro.config(), true);
         if (consist == null) {
-            source.sendFailure(Component.literal("Could not resolve a rail path from there."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Could not resolve a rail path from there."));
             return 0;
         }
 
-        source.sendSuccess(() -> Component.literal("Spawned a " + count + "-car train."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, "Spawned a " + count + "-car train."), true);
         return 1;
     }
 
@@ -164,32 +163,32 @@ public final class MetroCommand {
         int count = MmsMetro.config().trainCars();
         int trains = ConsistManager.circulate(source, line, wanted, count, MmsMetro.config());
         if (trains == 0) {
-            source.sendFailure(Component.literal("No loaded terminal station with a stop ahead found for line '" + line + "'."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "No loaded terminal station with a stop ahead found for line '" + line + "'."));
         }
         return Math.max(0, trains);
     }
 
     private static int removeLine(CommandSourceStack source, String line) {
         int removed = ConsistManager.removeByLine(source.getLevel(), line);
-        source.sendSuccess(() -> Component.literal("Removed " + removed + " train(s) on line " + line + "."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.LINE, "Removed " + removed + " train(s) on line " + line + "."), true);
         return removed;
     }
 
     private static int removeAll(CommandSourceStack source) {
         int removed = ConsistManager.removeAll(source.getLevel());
-        source.sendSuccess(() -> Component.literal("Removed " + removed + " train(s)."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, "Removed " + removed + " train(s)."), true);
         return removed;
     }
 
     private static int removeNearest(CommandSourceStack source) {
         boolean removed = ConsistManager.removeNearest(source.getLevel(), source.getPosition());
-        source.sendSuccess(() -> Component.literal(removed ? "Removed the nearest train." : "No trains to remove."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, removed ? "Removed the nearest train." : "No trains to remove."), true);
         return removed ? 1 : 0;
     }
 
     private static int rebake(CommandSourceStack source, String line) {
         int marked = ConsistManager.rebake(source.getLevel(), line);
-        source.sendSuccess(() -> Component.literal("Rebaked " + marked + " path(s)."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.LINE, "Rebaked " + marked + " path(s)."), true);
         return marked;
     }
 
@@ -204,30 +203,27 @@ public final class MetroCommand {
                 continue;
             }
             BlockPos at = consist.headBlock();
-            String tp = "/tp @s " + at.getX() + " " + (at.getY() + 1) + " " + at.getZ();
-            Component line = Component.literal(consist.describe()).withStyle(style -> style
-                .withClickEvent(new ClickEvent.RunCommand(tp))
-                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Teleport to " + at.toShortString()))));
+            Component line = MetroAlerts.line(MetroAlerts.Tag.TRAIN, at, consist.id().toString().substring(0, 8) + " " + consist.summary());
             source.sendSuccess(() -> line, false);
             shown++;
         }
         if (shown == 0) {
-            source.sendSuccess(() -> Component.literal(stuckOnly ? "No stuck trains." : "No trains."), false);
+            source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, stuckOnly ? "No stuck trains." : "No trains."), false);
         }
         return shown;
     }
 
     private static int showConfig(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("Metro config: " + MmsMetro.config().describe()), false);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.CONFIG, "Metro config: " + MmsMetro.config().describe()), false);
         return 1;
     }
 
     private static int config(CommandSourceStack source, String key, String value) {
         if (!MmsMetro.config().set(key, value)) {
-            source.sendFailure(Component.literal("Unknown config key or bad value: " + key + " = " + value + "."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Unknown config key or bad value: " + key + " = " + value + "."));
             return 0;
         }
-        source.sendSuccess(() -> Component.literal("Set " + key + " = " + value + "."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.CONFIG, "Set " + key + " = " + value + "."), true);
         return 1;
     }
 
@@ -236,22 +232,22 @@ public final class MetroCommand {
                                     java.util.function.Consumer<StationBlockEntity> editor, String field) {
         StationBlockEntity station = targetedStation(source);
         if (station == null) {
-            source.sendFailure(Component.literal("Look at a station block to edit it."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Look at a station block to edit it."));
             return 0;
         }
         editor.accept(station);
         MetroState.markPathsDirty(source.getLevel(), station.getBlockPos());
-        source.sendSuccess(() -> Component.literal("Updated station " + field + "."), false);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, station.getBlockPos(), "Updated " + field + "."), false);
         return 1;
     }
 
     private static int stationInfo(CommandSourceStack source) {
         StationBlockEntity s = targetedStation(source);
         if (s == null) {
-            source.sendFailure(Component.literal("Look at a station block to inspect it."));
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Look at a station block to inspect it."));
             return 0;
         }
-        String info = "Station: name=" + s.getStationName()
+        String info = "name=" + s.getStationName()
             + ", line=" + s.getLineName()
             + ", direction=" + s.getLineDirection()
             + ", next=" + s.getNextStation()
@@ -260,7 +256,7 @@ public final class MetroCommand {
             + ", terminus=" + s.isTerminus()
             + ", hub=" + s.isHub()
             + ", transfer=" + s.getTransferLine();
-        source.sendSuccess(() -> Component.literal(info), false);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, s.getBlockPos(), info), false);
         return 1;
     }
 

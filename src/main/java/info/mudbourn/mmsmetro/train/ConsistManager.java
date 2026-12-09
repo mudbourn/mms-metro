@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.train;
 
+import info.mudbourn.mmsmetro.util.MetroAlerts;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import info.mudbourn.mmsmetro.config.MetroConfig;
@@ -209,7 +210,7 @@ public final class ConsistManager {
             }
         }
         if (terminalNames.size() > 2) {
-            source.sendFailure(Component.literal("Line '" + lineId + "' has " + terminalNames.size()
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Line '" + lineId + "' has " + terminalNames.size()
                 + " terminal stations (" + String.join(", ", terminalNames) + "); a line can have at most two. Not circulating."));
             return -1;
         }
@@ -235,7 +236,7 @@ public final class ConsistManager {
         int wanted = trains > 0 ? trains : (spots + Circulation.SPACING_STOPS - 1) / Circulation.SPACING_STOPS;
         int spawned = Circulation.seed(state, launchers, wanted, cars, config);
         String name = lineName;
-        source.sendSuccess(() -> Component.literal("Circulating " + name + ": " + spawned + " trains placed over "
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.LINE, "Circulating " + name + ": " + spawned + " trains placed over "
             + spots + " stops (" + launchers.size() + " terminals)."), false);
         return spawned;
     }

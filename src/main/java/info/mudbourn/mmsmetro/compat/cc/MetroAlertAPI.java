@@ -45,8 +45,7 @@ public final class MetroAlertAPI implements ILuaAPI {
     private void send(MinecraftServer server, String text) {
         BlockPos pos = this.computer.getPosition();
         String label = this.computer.getLabel();
-        String source = "Computer #" + this.computer.getID() + (label != null ? " \"" + label + "\"" : "")
-            + " at " + MetroAlerts.at(pos);
-        MetroAlerts.toOperators(server, source, text);
+        String source = "#" + this.computer.getID() + (label != null ? " \"" + label + "\"" : "");
+        MetroAlerts.toOperators(server, MetroAlerts.Tag.COMPUTER, pos, source + ": " + text);
     }
 }

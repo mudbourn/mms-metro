@@ -3,23 +3,64 @@ package info.mudbourn.mmsmetro.util;
 import info.mudbourn.mmsmetro.MmsMetro;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.Permissions;
 import java.util.Collection;
 
-// One look for every metro chat alert: a gold [Metro] tag, the source in gray, the message in white.
+// One look for every metro chat line: [Tag] {x y z in blue, click to teleport} extra information in white.
 public final class MetroAlerts {
+
+    // What a chat line is about; the tag's colour says how much it matters.
+    public enum Tag {
+        COMPUTER("Computer", ChatFormatting.GOLD),
+        COLLISION("Collision", ChatFormatting.RED),
+        DEAD_END("Dead End", ChatFormatting.RED),
+        TRAIN("Train", ChatFormatting.GREEN),
+        LINE("Line", ChatFormatting.DARK_AQUA),
+        STATION("Station", ChatFormatting.AQUA),
+        CONFIG("Config", ChatFormatting.YELLOW),
+        ERROR("Error", ChatFormatting.RED);
+
+        private final String label;
+        private final ChatFormatting colour;
+
+        Tag(String label, ChatFormatting colour) {
+            this.label = label;
+            this.colour = colour;
+        }
+    }
 
     private MetroAlerts() {
     }
 
-    // The chat line for an alert from a source such as "Computer #85 at 1 2 3".
-    public static Component line(String source, String text) {
-        return Component.literal("[Metro] ").withStyle(ChatFormatting.GOLD)
-            .append(Component.literal(source + ": ").withStyle(ChatFormatting.GRAY))
-            .append(Component.literal(text).withStyle(ChatFormatting.WHITE));
+    // The chat line: the tag, the position when there is one, then the information.
+    public static MutableComponent line(Tag tag, BlockPos pos, String info) {
+        MutableComponent line = Component.literal("[" + tag.label + "]").withStyle(tag.colour);
+        if (pos != null) {
+            line.append(Component.literal(" ")).append(coords(pos));
+        }
+        if (info != null && !info.isEmpty()) {
+            line.append(Component.literal(" " + info).withStyle(ChatFormatting.WHITE));
+        }
+        return line;
+    }
+
+    public static MutableComponent line(Tag tag, String info) {
+        return line(tag, null, info);
+    }
+
+    // A position in blue that teleports to just above it when clicked.
+    public static MutableComponent coords(BlockPos pos) {
+        String tp = "/tp @s " + pos.getX() + " " + (pos.getY() + 1) + " " + pos.getZ();
+        return Component.literal(at(pos)).withStyle(style -> style
+            .withColor(ChatFormatting.BLUE)
+            .withClickEvent(new ClickEvent.RunCommand(tp))
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Teleport to " + at(pos)))));
     }
 
     public static String at(BlockPos pos) {
@@ -27,9 +68,9 @@ public final class MetroAlerts {
     }
 
     // Logs the alert and sends it to every online operator.
-    public static void toOperators(MinecraftServer server, String source, String text) {
-        MmsMetro.LOGGER.warn("[metro] {}: {}", source, text);
-        Component line = line(source, text);
+    public static void toOperators(MinecraftServer server, Tag tag, BlockPos pos, String info) {
+        MmsMetro.LOGGER.warn("[metro] [{}]{} {}", tag.label, pos == null ? "" : " " + at(pos), info);
+        Component line = line(tag, pos, info);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (isOperator(player)) {
                 player.sendSystemMessage(line);
@@ -38,8 +79,8 @@ public final class MetroAlerts {
     }
 
     // Sends the alert to the given players.
-    public static void toPlayers(Collection<ServerPlayer> players, String source, String text) {
-        Component line = line(source, text);
+    public static void toPlayers(Collection<ServerPlayer> players, Tag tag, BlockPos pos, String info) {
+        Component line = line(tag, pos, info);
         for (ServerPlayer player : players) {
             player.sendSystemMessage(line);
         }

@@ -370,9 +370,14 @@ public final class Consist {
 
     public String describe() {
         return this.id.toString().substring(0, 8)
-            + " line=" + (this.currentLine.isEmpty() ? "-" : this.currentLine)
-            + " cars=" + liveViews() + "/" + this.carCount
             + " at " + BlockPos.containing(this.path.sample(this.headArc).pos()).toShortString()
+            + " " + summary();
+    }
+
+    // describe() without the id and position, for chat lines that show those separately.
+    public String summary() {
+        return "line=" + (this.currentLine.isEmpty() ? "-" : this.currentLine)
+            + " cars=" + liveViews() + "/" + this.carCount
             + " " + this.phase.name().toLowerCase()
             + " arc=" + Math.round(this.headArc) + "/" + Math.round(this.path.length())
             + (this.lost ? " LOST (track removed under the train)" : "")
@@ -778,7 +783,7 @@ public final class Consist {
                 }
             }
         }
-        MetroAlerts.toPlayers(told, trainName(), "hit a dead end at " + MetroAlerts.at(at));
+        MetroAlerts.toPlayers(told, MetroAlerts.Tag.DEAD_END, at, trainName() + ", emergency stop triggered.");
     }
 
     // Grinds the wheels on a hard stop behind a train: a grindstone screech and white sparks at each car's wheels.
@@ -806,7 +811,7 @@ public final class Consist {
     // How alerts name this train: its short id and line.
     private String trainName() {
         return "Train " + this.id.toString().substring(0, 8)
-            + (this.currentLine.isEmpty() ? "" : " on line " + this.currentLine);
+            + (this.currentLine.isEmpty() ? "" : " (" + this.currentLine + ")");
     }
 
     // Tells operators the train ran into the one ahead, at most once a minute per train.
@@ -816,8 +821,8 @@ public final class Consist {
             return;
         }
         this.lastCollisionAlert = now;
-        MetroAlerts.toOperators(this.world.getServer(), trainName(),
-            "ran into " + this.blocker.trainName() + " at " + MetroAlerts.at(headBlock()));
+        MetroAlerts.toOperators(this.world.getServer(), MetroAlerts.Tag.COLLISION, headBlock(),
+            trainName() + " buffering until blockage is cleared.");
     }
 
     // True when the train has served every station and is circling a loop back toward the first.
