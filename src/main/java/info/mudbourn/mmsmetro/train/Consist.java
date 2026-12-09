@@ -171,6 +171,11 @@ public final class Consist {
     private int bufferHold;
 
     private long lastCollisionAlert = -COLLISION_ALERT_TICKS;
+    // Ticks between track scans while the train stands held behind a train or at a junction; staggered by id so held trains spread their scans.
+    private static final int IDLE_SCAN_TICKS = 5;
+    private double heldBlockerArc = Double.POSITIVE_INFINITY;
+    private double heldJunctionArc = Double.POSITIVE_INFINITY;
+    private double heldAtArc = Double.NaN;
 
     // True once the train this one is buffered behind has moved off during the current hold.
     private boolean blockageCleared;
@@ -299,6 +304,18 @@ public final class Consist {
 
     RailPath path() {
         return this.path;
+    }
+
+    int carCountForGrid() {
+        return this.carCount;
+    }
+
+    Vec3 carPosForGrid(int index) {
+        return this.path.sample(carArc(index)).pos();
+    }
+
+    double speedForGrid() {
+        return Math.abs(this.speed) + Math.abs(this.manualSpeed);
     }
 
     // The line the train currently serves.
@@ -641,7 +658,7 @@ public final class Consist {
             this.bufferHold--;
             this.speed = 0.0;
             this.waitReason = "behind a train";
-            if (this.blocker == null || this.blocker.speed > 1.0e-4 || !this.state.trains().contains(this.blocker)) {
+            if (this.blocker == null || this.blocker.speed > 1.0e-4 || !this.state.hasTrain(this.blocker)) {
                 this.blockageCleared = true;
             }
             return;
@@ -658,8 +675,20 @@ public final class Consist {
             ? Double.POSITIVE_INFINITY
             : (target != null ? target.arc() : len);
 
-        double blockerArc = blockingTrainHoldArc();
-        double junctionArc = junctionYieldArc();
+        double blockerArc;
+        double junctionArc;
+        boolean held = this.speed <= 1.0e-4 && this.headArc == this.heldAtArc
+            && (this.heldBlockerArc != Double.POSITIVE_INFINITY || this.heldJunctionArc != Double.POSITIVE_INFINITY);
+        if (held && (this.world.getGameTime() + (this.id.hashCode() & 0xff)) % IDLE_SCAN_TICKS != 0) {
+            blockerArc = this.heldBlockerArc;
+            junctionArc = this.heldJunctionArc;
+        } else {
+            blockerArc = blockingTrainHoldArc();
+            junctionArc = junctionYieldArc();
+            this.heldBlockerArc = blockerArc;
+            this.heldJunctionArc = junctionArc;
+            this.heldAtArc = this.headArc;
+        }
         double targetArc = Math.min(stationArc, Math.min(blockerArc, junctionArc));
         boolean blockedByTrain = blockerArc <= junctionArc && blockerArc < stationArc;
         boolean yieldingJunction = !blockedByTrain && junctionArc < stationArc;
@@ -839,7 +868,7 @@ public final class Consist {
 
         double nearestBlockerArc = Double.POSITIVE_INFINITY;
         this.blocker = null;
-        for (Consist other : this.state.trains()) {
+        for (Consist other : this.state.grid().near(head, reach, this)) {
             if (other == this) {
                 continue;
             }
@@ -886,7 +915,7 @@ public final class Consist {
     // True when another train we must yield to is approaching or occupying this junction from a different heading.
     private boolean junctionContested(PathJunction junction) {
         String myHeading = this.path.headingName(junction.arc());
-        for (Consist other : this.state.trains()) {
+        for (Consist other : this.state.grid().near(Vec3.atCenterOf(junction.rail()), JUNCTION_SCAN + CAR_SPACING, this)) {
             if (other == this) {
                 continue;
             }
@@ -1044,13 +1073,7 @@ public final class Consist {
 
     // Trains serving the same line as this one, itself included.
     private int trainsOnLine() {
-        int count = 0;
-        for (Consist other : this.state.trains()) {
-            if (other.currentLine.equalsIgnoreCase(this.currentLine)) {
-                count++;
-            }
-        }
-        return count;
+        return Math.max(1, this.state.grid().onLine(this.currentLine));
     }
 
     // True when the train runs around a loop, so car arcs wrap past the start of the path.
@@ -1061,8 +1084,47 @@ public final class Consist {
 
     // Arc of one car, trailing the head and wrapping behind the loop seam once the train has committed to the ring.
     private double carArc(int index) {
-        return carArcFor(this.headArc, index);
+        if (!arcCacheValid()) {
+            this.arcCacheHead = this.headArc;
+            this.arcCachePath = this.path;
+            this.arcCacheLength = this.path.length();
+            this.arcCacheLoopStart = this.path.loopStartArc();
+            this.arcCacheRing = onRing();
+            this.arcCacheFilled = 0;
+        }
+        if (this.arcCache.length < this.carCount) {
+            this.arcCache = java.util.Arrays.copyOf(this.arcCache, Math.max(this.carCount, 4));
+        }
+        if (this.arcCacheFilled == 0) {
+            this.arcCache[0] = this.headArc;
+            this.arcCacheFilled = 1;
+        }
+        // Each car trails the one ahead, so fill the walk once and reuse it until the head or path moves.
+        while (this.arcCacheFilled <= index) {
+            double ahead = this.arcCache[this.arcCacheFilled - 1];
+            this.arcCache[this.arcCacheFilled] = ahead - hookSpacing(ahead);
+            this.arcCacheFilled++;
+        }
+        return wrapArc(this.arcCache[index]);
     }
+
+    private boolean arcCacheValid() {
+        return this.arcCacheFilled > 0
+                && this.arcCacheHead == this.headArc
+                && this.arcCachePath == this.path
+                && this.arcCacheLength == this.path.length()
+                && this.arcCacheLoopStart == this.path.loopStartArc()
+                && this.arcCacheRing == onRing();
+    }
+
+    // Unwrapped car arcs for the current head, filled on demand by carArc.
+    private double[] arcCache = new double[4];
+    private int arcCacheFilled;
+    private double arcCacheHead = Double.NaN;
+    private RailPath arcCachePath;
+    private double arcCacheLength;
+    private double arcCacheLoopStart;
+    private boolean arcCacheRing;
 
     // Arc of one car when the head stands at the given arc.
     private double carArcFor(double head, int index) {
@@ -1209,7 +1271,7 @@ public final class Consist {
 
     // True when another train has a car near the point the tail would reach.
     private boolean tailBlocked(Vec3 tail) {
-        for (Consist other : this.state.trains()) {
+        for (Consist other : this.state.grid().near(tail, CAR_SPACING, this)) {
             if (other != this && other.anyCarWithin(tail, CAR_SPACING)) {
                 return true;
             }

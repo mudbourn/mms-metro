@@ -528,6 +528,7 @@ public final class ConsistManager {
             return;
         }
 
+        state.grid().rebuild(state.trains());
         for (Consist consist : new ArrayList<>(state.trains())) {
             consist.tick();
             consist.syncViews();

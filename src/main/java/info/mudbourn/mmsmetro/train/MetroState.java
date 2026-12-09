@@ -138,6 +138,18 @@ public final class MetroState extends SavedData {
         home.setDirty();
     }
 
+    // Trains bucketed by position, rebuilt at the start of each tick.
+    private final TrainGrid grid = new TrainGrid();
+
+    TrainGrid grid() {
+        return this.grid;
+    }
+
+    // True while the train is still registered here; a map lookup instead of a scan of every train.
+    boolean hasTrain(Consist train) {
+        return this.trains.get(train.id()) == train;
+    }
+
     public Collection<Consist> trains() {
         return this.trains.values();
     }
