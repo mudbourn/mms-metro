@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "P": "minecraft:paper",
+    "S": "mms_metro:signal_emitter"
+  },
+  "pattern": [
+    "IPI",
+    "PSP",
+    "IPI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:station_map"
+  }
+}

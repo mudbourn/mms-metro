@@ -2,10 +2,12 @@ package info.mudbourn.mmsmetro.registry;
 
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.AdminStationBlock;
+import info.mudbourn.mmsmetro.block.CirculationBlock;
 import info.mudbourn.mmsmetro.block.JunctionBlock;
 import info.mudbourn.mmsmetro.block.SpeakerBlock;
 import info.mudbourn.mmsmetro.block.SpeedBumpBlock;
 import info.mudbourn.mmsmetro.block.StationBlock;
+import info.mudbourn.mmsmetro.block.StationMapBlock;
 import java.util.function.Function;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -30,6 +32,10 @@ public final class ModBlocks {
 
     public static Block JUNCTION;
 
+    public static Block CIRCULATION;
+
+    public static Block STATION_MAP;
+
     public static void register() {
         STATION = register("station_block", StationBlock::new,
             BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK));
@@ -41,6 +47,13 @@ public final class ModBlocks {
             BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
         JUNCTION = register("junction_block", JunctionBlock::new,
             BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
+        CIRCULATION = register("circulation_block", CirculationBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK));
+        STATION_MAP = register(
+            "station_map",
+            StationMapBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()
+        );
     }
 
     // Command-block-style strength: unbreakable and blast-proof for anyone in survival, still removable in creative.

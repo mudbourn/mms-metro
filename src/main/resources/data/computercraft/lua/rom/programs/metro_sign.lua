@@ -22,6 +22,7 @@ local CONFIG = {
   retrySeconds = 10,
   rebootSeconds = 1200,
   alertAfterSeconds = 60,
+  lostAfterSeconds = 30,
 }
 
 -- Files that carry alert state across reboots
@@ -163,6 +164,7 @@ local function readStation(station)
     transferLine = info.hub and info.transferLine or "",
     exitSide = info.exitSide,
     terminus = info.terminus,
+    position = info.position,
   }, okArr and arrivals or nil
 end
 
@@ -313,6 +315,18 @@ local function alert(message)
   end
 end
 
+local function checkIn(info, channel)
+  if metro and metro.checkIn then
+    pcall(metro.checkIn, info and info.position, channel)
+  end
+end
+
+local function reportLost(channel, first)
+  if metro and metro.signalLost then
+    pcall(metro.signalLost, channel, first)
+  end
+end
+
 -- Read a small Lua table saved with writeTable, or nil
 local function readTable(path)
   if not fs.exists(path) then
@@ -386,61 +400,90 @@ local function runLocal(channel)
     end
     writeTable(RECEIVERS_FILE, ids)
   end
-  local lastRead = -math.huge
-  local timer = os.startTimer(CONFIG.frameSeconds)
-  while true do
-    if os.clock() - lastRead >= CONFIG.refreshSeconds then
-      if channel then
-        for id, heard in pairs(receivers) do
-          if os.clock() - heard > CONFIG.alertAfterSeconds then
-            alert("Receiver #" .. id .. " on channel " .. channel .. " stopped answering")
-            receivers[id] = nil
-            saveReceivers()
-          end
-        end
+
+  local function dropSilentReceivers()
+    for id, heard in pairs(receivers) do
+      if os.clock() - heard > CONFIG.alertAfterSeconds then
+        alert("Receiver #" .. id .. " on channel " .. channel .. " stopped answering")
+        receivers[id] = nil
+        saveReceivers()
       end
-      local fresh, freshArrivals = readStation(station)
-      if not fresh then
-        station = peripheral.find("metro_station")
-        fresh, freshArrivals = readStation(station)
-      end
-      if fresh then
-        info, arrivals = fresh, freshArrivals
-        if channel then
-          pcall(rednet.broadcast, { channel = channel, info = info, arrivals = arrivals }, PROTOCOL)
-        end
-      elseif not station then
+    end
+  end
+
+  local function refresh()
+    local fresh, freshArrivals = readStation(station)
+
+    if not fresh then
+      station = peripheral.find("metro_station")
+      fresh, freshArrivals = readStation(station)
+    end
+
+    if not fresh then
+      if not station then
         info, arrivals = CONFIG, nil
       end
-      lastRead = os.clock()
+      return
     end
-    mons = paintAll(mons, function(mon)
-      draw(mon, info, arrivals, blinkOn())
-    end)
-    scrollFrame = scrollFrame + 1
-    rebootWhenDue()
-    repeat
-      local event, id, message, protocol = os.pullEvent()
-      local redraw = event == "timer" and id == timer
-      if redraw then
-        timer = os.startTimer(CONFIG.frameSeconds)
-      elseif event == "rednet_message" and channel and protocol == PROTOCOL
-        and type(message) == "table" and message.ack and message.channel == channel then
-        local known = receivers[id] ~= nil
-        receivers[id] = os.clock()
-        if not known then
-          saveReceivers()
-        end
-      elseif event == "peripheral" or event == "peripheral_detach" or event == "monitor_resize" then
-        mons = monitors()
-        station = peripheral.find("metro_station")
-        if channel then
-          openWireless()
-        end
-        redraw = true
-      end
-    until redraw
+
+    info, arrivals = fresh, freshArrivals
+
+    local sent = not channel or rednet.isOpen() and pcall(
+      rednet.broadcast,
+      { channel = channel, info = info, arrivals = arrivals },
+      PROTOCOL
+    )
+
+    if sent then
+      checkIn(fresh, channel)
+    end
   end
+
+  local function refreshLoop()
+    while true do
+      if channel then
+        dropSilentReceivers()
+      end
+
+      refresh()
+
+      sleep(CONFIG.refreshSeconds)
+    end
+  end
+
+  local function drawLoop()
+    local timer = os.startTimer(CONFIG.frameSeconds)
+    while true do
+      mons = paintAll(mons, function(mon)
+        draw(mon, info, arrivals, blinkOn())
+      end)
+      scrollFrame = scrollFrame + 1
+      rebootWhenDue()
+      repeat
+        local event, id, message, protocol = os.pullEvent()
+        local redraw = event == "timer" and id == timer
+        if redraw then
+          timer = os.startTimer(CONFIG.frameSeconds)
+        elseif event == "rednet_message" and channel and protocol == PROTOCOL
+          and type(message) == "table" and message.ack and message.channel == channel then
+          local known = receivers[id] ~= nil
+          receivers[id] = os.clock()
+          if not known then
+            saveReceivers()
+          end
+        elseif event == "peripheral" or event == "peripheral_detach" or event == "monitor_resize" then
+          mons = monitors()
+          station = peripheral.find("metro_station")
+          if channel then
+            openWireless()
+          end
+          redraw = true
+        end
+      until redraw
+    end
+  end
+
+  parallel.waitForAny(refreshLoop, drawLoop)
 end
 
 -- Receiver mode, draws the latest broadcast for a channel
@@ -455,13 +498,18 @@ local function runShow(channel)
   writeTable(ALERTED_FILE, nil)
   local latest = nil
   local lastHeard = os.clock()
-  local alerted = false
+  local lastReport = nil
+  local lastCheckIn = -math.huge
   local timer = os.startTimer(CONFIG.frameSeconds)
   while true do
     local fresh = latest and os.clock() - lastHeard <= CONFIG.signalTimeoutSeconds
-    if not alerted and os.clock() - lastHeard > CONFIG.alertAfterSeconds then
-      alert("No signal on channel " .. channel .. " for " .. CONFIG.alertAfterSeconds .. "s, its sender may be off")
-      alerted = true
+    if os.clock() - (lastReport or lastHeard) > CONFIG.lostAfterSeconds then
+      reportLost(channel, lastReport == nil)
+      lastReport = os.clock()
+    end
+    if os.clock() - lastCheckIn >= CONFIG.refreshSeconds then
+      checkIn(latest and latest.info)
+      lastCheckIn = os.clock()
     end
     mons = paintAll(mons, function(mon)
       if fresh then
@@ -480,7 +528,7 @@ local function runShow(channel)
       elseif event == "rednet_message" and c == PROTOCOL and type(b) == "table" and b.channel == channel and b.info then
         latest = b
         lastHeard = os.clock()
-        alerted = false
+        lastReport = nil
         pcall(rednet.send, a, { channel = channel, ack = true }, PROTOCOL)
       elseif event == "peripheral" or event == "peripheral_detach" or event == "monitor_resize" then
         mons = monitors()

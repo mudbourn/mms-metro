@@ -3,11 +3,15 @@ package info.mudbourn.mmsmetro.network;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.JunctionBlock;
 import info.mudbourn.mmsmetro.block.SpeedBumpBlock;
+import info.mudbourn.mmsmetro.block.entity.CirculationBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.JunctionBlockEntity;
+import info.mudbourn.mmsmetro.block.entity.JunctionType;
 import info.mudbourn.mmsmetro.block.entity.SpeedBumpBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import info.mudbourn.mmsmetro.path.RailPath;
+import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.Dispatcher;
 import info.mudbourn.mmsmetro.train.MetroState;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -15,6 +19,8 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -139,21 +145,19 @@ public final class MetroNetworking {
         }
     }
 
-    // Server->client: open the junction editor. Each field is the exit for a train arriving travelling that direction, empty for the greedy default.
-    public record OpenJunctionScreen(BlockPos pos, String north, String south, String east, String west)
-            implements CustomPacketPayload {
+    // Server->client: open the junction editor with the junction rail in place and the world direction it points.
+    public record OpenJunctionScreen(BlockPos pos, JunctionType rail, Direction direction) implements CustomPacketPayload {
         public static final Type<OpenJunctionScreen> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_junction"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OpenJunctionScreen> CODEC = StreamCodec.ofMember(
             (v, buf) -> {
                 buf.writeBlockPos(v.pos);
-                buf.writeUtf(v.north);
-                buf.writeUtf(v.south);
-                buf.writeUtf(v.east);
-                buf.writeUtf(v.west);
+                buf.writeEnum(v.rail);
+                buf.writeEnum(v.direction);
             },
-            buf -> new OpenJunctionScreen(buf.readBlockPos(), buf.readUtf(), buf.readUtf(),
-                buf.readUtf(), buf.readUtf()));
+            buf -> new OpenJunctionScreen(buf.readBlockPos(),
+                buf.readEnum(JunctionType.class),
+                buf.readEnum(Direction.class)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -161,21 +165,76 @@ public final class MetroNetworking {
         }
     }
 
-    // Client->server: apply the edited junction routing.
-    public record JunctionEdit(BlockPos pos, String north, String south, String east, String west)
-            implements CustomPacketPayload {
+    // Client->server: apply the picked junction rail and direction.
+    public record JunctionEdit(BlockPos pos, JunctionType rail, Direction direction) implements CustomPacketPayload {
         public static final Type<JunctionEdit> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "junction_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf, JunctionEdit> CODEC = StreamCodec.ofMember(
             (v, buf) -> {
                 buf.writeBlockPos(v.pos);
-                buf.writeUtf(v.north);
-                buf.writeUtf(v.south);
-                buf.writeUtf(v.east);
-                buf.writeUtf(v.west);
+                buf.writeEnum(v.rail);
+                buf.writeEnum(v.direction);
             },
-            buf -> new JunctionEdit(buf.readBlockPos(), buf.readUtf(), buf.readUtf(),
-                buf.readUtf(), buf.readUtf()));
+            buf -> new JunctionEdit(buf.readBlockPos(),
+                buf.readEnum(JunctionType.class),
+                buf.readEnum(Direction.class)));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return ID;
+        }
+    }
+
+    // Server->client: open the circulation block settings.
+    public record OpenCirculationScreen(BlockPos pos, String name, int target, boolean free, boolean operator, int running,
+                                        int automatic, Component report) implements CustomPacketPayload {
+        public static final Type<OpenCirculationScreen> ID =
+            new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_circulation"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, OpenCirculationScreen> CODEC = StreamCodec.ofMember(
+            (v, buf) -> {
+                buf.writeBlockPos(v.pos);
+                buf.writeUtf(v.name);
+                buf.writeVarInt(v.target);
+                buf.writeBoolean(v.free);
+                buf.writeBoolean(v.operator);
+                buf.writeVarInt(v.running);
+                buf.writeVarInt(v.automatic);
+                ComponentSerialization.STREAM_CODEC.encode(buf, v.report);
+            },
+            buf -> new OpenCirculationScreen(
+                buf.readBlockPos(),
+                buf.readUtf(),
+                buf.readVarInt(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                ComponentSerialization.STREAM_CODEC.decode(buf)
+            ));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return ID;
+        }
+    }
+
+    // Client->server: apply the edited circulation block settings.
+    public record CirculationEdit(BlockPos pos, String name, int target, boolean free) implements CustomPacketPayload {
+        public static final Type<CirculationEdit> ID =
+            new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "circulation_edit"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, CirculationEdit> CODEC = StreamCodec.ofMember(
+            (v, buf) -> {
+                buf.writeBlockPos(v.pos);
+                buf.writeUtf(v.name);
+                buf.writeVarInt(v.target);
+                buf.writeBoolean(v.free);
+            },
+            buf -> new CirculationEdit(
+                buf.readBlockPos(),
+                buf.readUtf(),
+                buf.readVarInt(),
+                buf.readBoolean()
+            ));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -206,6 +265,8 @@ public final class MetroNetworking {
         PayloadTypeRegistry.clientboundPlay().register(OpenJunctionScreen.ID, OpenJunctionScreen.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(JunctionEdit.ID, JunctionEdit.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(RedrawTrain.ID, RedrawTrain.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(OpenCirculationScreen.ID, OpenCirculationScreen.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(CirculationEdit.ID, CirculationEdit.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(StationEdit.ID, (payload, context) -> {
             ServerPlayer player = context.player();
@@ -214,6 +275,10 @@ public final class MetroNetworking {
         ServerPlayNetworking.registerGlobalReceiver(BumpEdit.ID, (payload, context) -> {
             ServerPlayer player = context.player();
             player.level().getServer().execute(() -> applyBump(player, payload));
+        });
+        ServerPlayNetworking.registerGlobalReceiver(CirculationEdit.ID, (payload, context) -> {
+            ServerPlayer player = context.player();
+            player.level().getServer().execute(() -> applyCirculation(player, payload));
         });
         ServerPlayNetworking.registerGlobalReceiver(JunctionEdit.ID, (payload, context) -> {
             ServerPlayer player = context.player();
@@ -274,13 +339,12 @@ public final class MetroNetworking {
         return best;
     }
 
-    // Sends the junction editor pre-filled with the current per-approach routing.
+    // Sends the junction editor pre-filled with the junction's rail and direction.
     public static void openJunction(ServerPlayer player, BlockPos pos, JunctionBlockEntity junction) {
+        JunctionBlockEntity.Look look = junction.look();
         ServerPlayNetworking.send(player, new OpenJunctionScreen(pos,
-            junction.getExitName(Direction.NORTH),
-            junction.getExitName(Direction.SOUTH),
-            junction.getExitName(Direction.EAST),
-            junction.getExitName(Direction.WEST)));
+            look.type(),
+            look.direction()));
     }
 
     private static void applyStation(ServerPlayer player, StationEdit edit) {
@@ -317,23 +381,57 @@ public final class MetroNetworking {
 
     private static void applyJunction(ServerPlayer player, JunctionEdit edit) {
         ServerLevel world = player.level();
-        if (!canEdit(player, edit.pos())) {
+        if (!canEdit(player, edit.pos()) || !edit.direction().getAxis().isHorizontal()) {
             return;
         }
         if (world.getBlockState(edit.pos()).getBlock() instanceof JunctionBlock
             && world.getBlockEntity(edit.pos()) instanceof JunctionBlockEntity junction) {
-            junction.setExit(Direction.NORTH, edit.north());
-            junction.setExit(Direction.SOUTH, edit.south());
-            junction.setExit(Direction.EAST, edit.east());
-            junction.setExit(Direction.WEST, edit.west());
+            junction.setLook(edit.rail(), edit.direction());
             MetroState.markPathsDirty(world, edit.pos());
         }
     }
 
     // Guards an incoming edit: the target must be within reach, so a client can only edit a block it could actually right-click.
-    private static boolean canEdit(ServerPlayer player, BlockPos pos) {
-        return canOperate(player)
-            && player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= EDIT_REACH_SQ;
+    static boolean canEdit(ServerPlayer player, BlockPos pos) {
+        return canOperate(player) && canReach(player, pos);
+    }
+
+    private static boolean canReach(ServerPlayer player, BlockPos pos) {
+        return player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= EDIT_REACH_SQ;
+    }
+
+    // Opens a circulation block's settings on a client.
+    public static void openCirculation(ServerPlayer player, CirculationBlockEntity depot) {
+        ServerPlayNetworking.send(player, new OpenCirculationScreen(
+            depot.getBlockPos(),
+            depot.depotName(),
+            depot.target(),
+            depot.isFree(),
+            canOperate(player),
+            Dispatcher.running(player.level(), depot.getBlockPos()),
+            Dispatcher.automaticTrains(player.level(), depot.getBlockPos()),
+            depot.report().text()
+        ));
+    }
+
+    // Applies circulation block settings from its owner or an operator, refusing a name another block has.
+    private static void applyCirculation(ServerPlayer player, CirculationEdit edit) {
+        ServerLevel world = player.level();
+        if (!canReach(player, edit.pos())
+            || !(world.getBlockEntity(edit.pos()) instanceof CirculationBlockEntity depot)
+            || !depot.mayUse(player)) {
+            return;
+        }
+        String name = edit.name().strip();
+        if (name.length() > CirculationIndex.MAX_NAME || !CirculationIndex.isFree(world, name, edit.pos())) {
+            player.sendOverlayMessage(Component.translatable("message.mms_metro.depot_name_taken", name));
+            return;
+        }
+        depot.setDepotName(name);
+        depot.setTarget(Math.clamp(edit.target(), Dispatcher.AUTOMATIC, Dispatcher.MAX_TRAINS));
+        if (canOperate(player)) {
+            depot.setFree(edit.free());
+        }
     }
 
     // True when a player may edit the metro markers: the gamemaster permission the /metro command also requires.

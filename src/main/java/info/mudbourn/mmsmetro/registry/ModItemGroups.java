@@ -28,6 +28,8 @@ public final class ModItemGroups {
                 entries.accept(ModBlocks.SPEAKER);
                 entries.accept(ModBlocks.SPEED_BUMP);
                 entries.accept(ModBlocks.JUNCTION);
+                entries.accept(ModBlocks.CIRCULATION);
+                entries.accept(ModBlocks.STATION_MAP);
                 entries.accept(ModItems.RAIL_SENSOR);
                 entries.accept(ModItems.SIGNAL_EMITTER);
                 entries.accept(ModItems.PROCESSOR);

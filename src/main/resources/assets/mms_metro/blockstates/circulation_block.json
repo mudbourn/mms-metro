@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,status=idle": {
+      "model": "mms_metro:block/circulation_block_idle"
+    },
+    "facing=north,status=waiting": {
+      "model": "mms_metro:block/circulation_block_waiting"
+    },
+    "facing=north,status=releasing": {
+      "model": "mms_metro:block/circulation_block_releasing"
+    },
+    "facing=east,status=idle": {
+      "model": "mms_metro:block/circulation_block_idle",
+      "y": 90
+    },
+    "facing=east,status=waiting": {
+      "model": "mms_metro:block/circulation_block_waiting",
+      "y": 90
+    },
+    "facing=east,status=releasing": {
+      "model": "mms_metro:block/circulation_block_releasing",
+      "y": 90
+    },
+    "facing=south,status=idle": {
+      "model": "mms_metro:block/circulation_block_idle",
+      "y": 180
+    },
+    "facing=south,status=waiting": {
+      "model": "mms_metro:block/circulation_block_waiting",
+      "y": 180
+    },
+    "facing=south,status=releasing": {
+      "model": "mms_metro:block/circulation_block_releasing",
+      "y": 180
+    },
+    "facing=west,status=idle": {
+      "model": "mms_metro:block/circulation_block_idle",
+      "y": 270
+    },
+    "facing=west,status=waiting": {
+      "model": "mms_metro:block/circulation_block_waiting",
+      "y": 270
+    },
+    "facing=west,status=releasing": {
+      "model": "mms_metro:block/circulation_block_releasing",
+      "y": 270
+    }
+  }
+}

@@ -67,6 +67,12 @@ public final class StationPeripheral implements IPeripheral {
         info.put("transferLine", station.getTransferLine());
         info.put("terminus", station.isTerminus());
         info.put("dwellSeconds", station.getDwellTicks() / (double) TICKS_PER_SECOND);
+        info.put("position", Map.of(
+            "x", this.pos.getX(),
+            "y", this.pos.getY(),
+            "z", this.pos.getZ(),
+            "dimension", this.world.dimension().identifier().toString()
+        ));
         return info;
     }
 

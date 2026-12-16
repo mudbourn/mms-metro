@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "H": "minecraft:hopper",
+    "P": "mms_metro:processor",
+    "R": "mms_metro:routing_circuit"
+  },
+  "pattern": [
+    "IHI",
+    "IPI",
+    "IRI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "mms_metro:circulation_block"
+  }
+}

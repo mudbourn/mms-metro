@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "front": "mms_metro:block/circulation_front_idle",
+    "side": "mms_metro:block/generic_side",
+    "top": "mms_metro:block/circulation_top",
+    "bottom": "mms_metro:block/generic_bottom"
+  }
+}

@@ -12,7 +12,7 @@ import net.minecraft.util.Mth;
 // The cabin loop a rider hears from inside a moving metro car.
 public class RidingSound extends AbstractTickableSoundInstance {
 
-    // Fallback top speed, in blocks per tick, for a car that has not synced its own.
+    // Speed in blocks per tick from which the loop is at full volume, and the top speed of a car that has not synced its own.
     private static final float FULL_SPEED = 0.4f;
 
     // Volume and pitch range of the cabin loop.
@@ -49,7 +49,7 @@ public class RidingSound extends AbstractTickableSoundInstance {
         if (player == null || !(player.getVehicle() instanceof MetroCarEntity car)) {
             return;
         }
-        if (current != null && !current.isStopped() && current.car == car) {
+        if (current != null && client.getSoundManager().isActive(current) && current.car == car) {
             return;
         }
         RidingSound sound = new RidingSound(player, car);
@@ -66,8 +66,9 @@ public class RidingSound extends AbstractTickableSoundInstance {
             stop();
             return;
         }
+        float loudness = Mth.clamp(this.car.getSpeed() / Math.min(FULL_SPEED, topSpeed()), 0.0f, 1.0f);
         float ratio = Mth.clamp(this.car.getSpeed() / topSpeed(), 0.0f, 1.0f);
-        this.volume = ratio * MAX_VOLUME;
+        this.volume = loudness * MAX_VOLUME;
         this.pitch = Mth.lerp(ratio, MIN_PITCH, MAX_PITCH);
         this.silentTicks = this.volume < START_VOLUME ? this.silentTicks + 1 : 0;
         if (this.silentTicks > SILENT_STOP) {
@@ -75,7 +76,7 @@ public class RidingSound extends AbstractTickableSoundInstance {
         }
     }
 
-    // The train's top speed, at which the loop reaches full volume and pitch.
+    // The train's top speed, at which the loop reaches full pitch.
     private float topSpeed() {
         float top = this.car.getMaxSpeed();
         return top > 0.0f ? top : FULL_SPEED;

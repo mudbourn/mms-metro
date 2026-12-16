@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -110,7 +111,7 @@ public final class ConsistManager {
             return true;
         }
         boolean sneakToggle = player.isSecondaryUseActive() && held.isEmpty();
-        if (sneakToggle || ridesBehindPilot(player, car)) {
+        if (sneakToggle || ridesBesidePilot(player, car, train)) {
             if (!(player instanceof ServerPlayer server) || !train.canPilot(server)) {
                 player.sendOverlayMessage(Component.translatable("message.mms_metro.furnace_locked"));
                 return true;
@@ -122,12 +123,12 @@ public final class ConsistManager {
         return false;
     }
 
-    // True when the player sits in the car right behind the pilot car they clicked.
-    private static boolean ridesBehindPilot(Player player, MetroCarEntity pilot) {
-        return pilot.getCarIndex() == 0
+    // True when the player sits in the car next to the pilot car they clicked.
+    private static boolean ridesBesidePilot(Player player, MetroCarEntity pilot, Consist train) {
+        return pilot.getCarIndex() == train.pilotIndex()
             && player.getVehicle() instanceof MetroCarEntity seat
             && seat.getConsistId().equals(pilot.getConsistId())
-            && seat.getCarIndex() == 1;
+            && seat.getCarIndex() == train.driverIndex();
     }
 
     // Breaks a car of a parked train for a player: a passenger car alone, or the whole train for a furnace car or a sneaking hit, handing back what it cost outside creative.
@@ -135,6 +136,10 @@ public final class ConsistManager {
         Consist train = MetroState.of(world).train(car.getConsistId());
         if (train == null || !train.isParked()) {
             player.sendOverlayMessage(Component.translatable("message.mms_metro.not_parked"));
+            return;
+        }
+        if (!train.canBreak((ServerPlayer) player)) {
+            player.sendOverlayMessage(Component.translatable("message.mms_metro.not_breakable"));
             return;
         }
         boolean whole = train.isFurnaceCar(car.getCarIndex()) || player.isSecondaryUseActive();
@@ -165,26 +170,33 @@ public final class ConsistManager {
         return MetroState.of(world).trains();
     }
 
-    // Spawns a train with a pilot furnace car at its head and a tail furnace car at its end, full and running when fuelled and parked when not.
-    public static Consist spawn(ServerLevel world, BlockPos rail, Direction facing, int cars, MetroConfig config,
-                                boolean fuelled) {
+    // The baked path leading from a rail in the facing direction, else the opposite one, or null when there is none.
+    public static RailPath pathFrom(ServerLevel world, BlockPos rail, Direction facing) {
         MetroState state = MetroState.of(world);
         RailPath path = state.pathFor(new PathKey(rail.immutable(), facing));
-        if (path == null) {
-            path = state.pathFor(new PathKey(rail.immutable(), facing.getOpposite()));
-        }
-        if (path == null) {
-            return null;
-        }
-        double initialHead = Math.min((cars - 1) * Consist.CAR_SPACING, path.length());
-        return createTrain(state, path, initialHead, cars, config, fuelled);
+        return path != null ? path : state.pathFor(new PathKey(rail.immutable(), facing.getOpposite()));
+    }
+
+    // True when a train fits at the start of a path with its cars at full spacing and clear of other trains.
+    public static boolean hasRoom(ServerLevel world, RailPath path, int cars, MetroConfig config) {
+        double headArc = (cars - 1) * Consist.CAR_SPACING;
+        double ring = path.length() - path.loopStartArc();
+        boolean fits = path.isLoop() ? ring >= cars * Consist.CAR_SPACING : path.length() >= headArc;
+        return fits && !arcOccupied(MetroState.of(world), path, headArc, cars, config);
+    }
+
+    // Spawns a train at the start of a path that has room for it, full and running when fuelled and parked when not.
+    public static Consist spawn(ServerLevel world, RailPath path, int cars, MetroConfig config, boolean fuelled,
+                                boolean tailFurnace) {
+        double headArc = (cars - 1) * Consist.CAR_SPACING;
+        return createTrain(MetroState.of(world), path, headArc, cars, config, fuelled, tailFurnace);
     }
 
     // Creates a train on a baked path with its lead at headArc and seats its views.
     static Consist createTrain(MetroState state, RailPath path, double headArc, int cars, MetroConfig config,
-                               boolean fuelled) {
+                               boolean fuelled, boolean tailFurnace) {
         Consist consist = new Consist(UUID.randomUUID(), config, path, headArc, cars);
-        consist.installFurnace(fuelled);
+        consist.installFurnace(fuelled, tailFurnace);
         state.addTrain(consist);
         consist.syncViews();
         return consist;
@@ -385,12 +397,16 @@ public final class ConsistManager {
         return false;
     }
 
-    // Removes every train serving the line, returning how many trains were removed.
+    // Removes every ownerless train serving the line, returning how many trains were removed.
     public static int removeByLine(ServerLevel world, String lineId) {
+        return removeOwnerless(world, train -> lineId(train.lineName()).equalsIgnoreCase(lineId));
+    }
+
+    private static int removeOwnerless(ServerLevel world, Predicate<Consist> match) {
         MetroState state = MetroState.of(world);
         List<UUID> ids = new ArrayList<>();
         for (Consist consist : state.trains()) {
-            if (lineId(consist.lineName()).equalsIgnoreCase(lineId)) {
+            if (!consist.hasOwner() && match.test(consist)) {
                 ids.add(consist.id());
             }
         }
@@ -400,12 +416,12 @@ public final class ConsistManager {
         return ids.size();
     }
 
-    // Line ids of the trains in a world, for the remove command's autocomplete.
-    public static Set<String> activeLineIds(ServerLevel world) {
+    // Line ids of the trains in a world, or only of the ownerless ones, for command autocomplete.
+    public static Set<String> activeLineIds(ServerLevel world, boolean ownerlessOnly) {
         Set<String> ids = new LinkedHashSet<>();
         for (Consist consist : MetroState.of(world).trains()) {
             String id = lineId(consist.lineName());
-            if (!id.isEmpty()) {
+            if (!id.isEmpty() && !(ownerlessOnly && consist.hasOwner())) {
                 ids.add(id);
             }
         }
@@ -422,22 +438,24 @@ public final class ConsistManager {
         return null;
     }
 
-    // Removes every train and any loaded car, returning the number of trains removed.
+    // Removes every ownerless train and any loaded car without a train, returning the number of trains removed.
     public static int removeAll(ServerLevel world) {
-        for (MetroCarEntity car : world.getEntities(ModEntities.METRO_CAR, car -> true)) {
+        MetroState state = MetroState.of(world);
+        int removed = removeOwnerless(world, train -> true);
+        for (MetroCarEntity car : world.getEntities(ModEntities.METRO_CAR, car -> state.train(car.getConsistId()) == null)) {
             car.discard();
         }
-        return MetroState.of(world).removeAllTrains();
+        return removed;
     }
 
-    // Removes the train with the car nearest a position, loaded or not.
+    // Removes the ownerless train with the car nearest a position, loaded or not.
     public static boolean removeNearest(ServerLevel world, Vec3 pos) {
         MetroState state = MetroState.of(world);
         Consist nearest = null;
         double best = Double.MAX_VALUE;
         for (Consist consist : state.trains()) {
             double distance = consist.nearestCarSq(pos);
-            if (distance < best) {
+            if (!consist.hasOwner() && distance < best) {
                 best = distance;
                 nearest = consist;
             }

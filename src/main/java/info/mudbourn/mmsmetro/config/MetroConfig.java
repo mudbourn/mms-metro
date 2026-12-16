@@ -24,7 +24,7 @@ public final class MetroConfig {
     // Seconds a train takes to speed up from a stop to 30 blocks per second, and to brake back down.
     public double acceleration = 0.65;
 
-    // Number of cars a spawner creates, counting the pilot and tail furnace cars.
+    // Most cars a placed train has, counting its furnace cars; command trains always have this many.
     public int carsPerTrain = 10;
 
     // Ticks a train holds at a station before departing (140 = 7 seconds).
@@ -53,7 +53,7 @@ public final class MetroConfig {
         return ACCELERATION_TARGET / TICKS_PER_SECOND / (seconds * TICKS_PER_SECOND);
     }
 
-    // Cars in a train: the configured count, at least the pilot and the tail.
+    // Cars in a train: the configured count, at least two.
     public int trainCars() {
         return Math.max(2, this.carsPerTrain);
     }

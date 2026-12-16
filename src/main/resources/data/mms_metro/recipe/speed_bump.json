@@ -2,13 +2,12 @@
   "type": "minecraft:crafting_shaped",
   "key": {
     "I": "minecraft:iron_ingot",
-    "S": "mms_metro:rail_sensor",
-    "D": "minecraft:detector_rail"
+    "S": "mms_metro:rail_sensor"
   },
   "pattern": [
     "III",
     "ISI",
-    "DDD"
+    "III"
   ],
   "result": {
     "count": 2,

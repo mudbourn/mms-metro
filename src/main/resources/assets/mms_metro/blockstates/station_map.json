@@ -1,0 +1,49 @@
+{
+  "variants": {
+    "facing=north,size=3x3": {
+      "model": "mms_metro:block/station_map"
+    },
+    "facing=north,size=3x2": {
+      "model": "mms_metro:block/station_map_3x2"
+    },
+    "facing=north,size=1x3": {
+      "model": "mms_metro:block/station_map_1x3"
+    },
+    "facing=east,size=3x3": {
+      "model": "mms_metro:block/station_map",
+      "y": 90
+    },
+    "facing=east,size=3x2": {
+      "model": "mms_metro:block/station_map_3x2",
+      "y": 90
+    },
+    "facing=east,size=1x3": {
+      "model": "mms_metro:block/station_map_1x3",
+      "y": 90
+    },
+    "facing=south,size=3x3": {
+      "model": "mms_metro:block/station_map",
+      "y": 180
+    },
+    "facing=south,size=3x2": {
+      "model": "mms_metro:block/station_map_3x2",
+      "y": 180
+    },
+    "facing=south,size=1x3": {
+      "model": "mms_metro:block/station_map_1x3",
+      "y": 180
+    },
+    "facing=west,size=3x3": {
+      "model": "mms_metro:block/station_map",
+      "y": 270
+    },
+    "facing=west,size=3x2": {
+      "model": "mms_metro:block/station_map_3x2",
+      "y": 270
+    },
+    "facing=west,size=1x3": {
+      "model": "mms_metro:block/station_map_1x3",
+      "y": 270
+    }
+  }
+}

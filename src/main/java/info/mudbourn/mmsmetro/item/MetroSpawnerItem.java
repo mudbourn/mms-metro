@@ -1,8 +1,10 @@
 package info.mudbourn.mmsmetro.item;
 
 import info.mudbourn.mmsmetro.MmsMetro;
+import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.train.Consist;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.TrainParts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -12,12 +14,11 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.BaseRailBlock;
 
-// Right-clicking a rail with the wrench places a parked train there, two blast furnaces, a chain per link and a minecart per car paid from the inventory outside creative.
+// Right-clicking a rail with the wrench places a parked train there, as long as the carried minecarts, chains and blast furnaces allow up to the configured size.
 public class MetroSpawnerItem extends Item {
 
     public MetroSpawnerItem(Properties settings) {
@@ -37,41 +38,43 @@ public class MetroSpawnerItem extends Item {
 
         Player player = context.getPlayer();
         Direction facing = player != null ? player.getDirection() : Direction.NORTH;
-        int cars = MmsMetro.config().trainCars();
+        TrainParts parts = new TrainParts(MmsMetro.config().trainCars(), true);
         boolean free = player == null || player.getAbilities().instabuild;
 
-        int minecarts = cars;
-        int chains = cars - 1;
-        int furnaces = 2;
         if (!free) {
             Inventory inventory = player.getInventory();
             Component missing = missingParts(
-                shortfall(inventory, Items.BLAST_FURNACE, furnaces),
-                shortfall(inventory, Items.IRON_CHAIN, chains),
-                shortfall(inventory, Items.MINECART, minecarts));
+                shortfall(inventory, Items.BLAST_FURNACE, 1),
+                shortfall(inventory, Items.IRON_CHAIN, TrainParts.MIN_CARS - 1),
+                shortfall(inventory, Items.MINECART, TrainParts.MIN_CARS));
             if (missing != null) {
                 player.sendOverlayMessage(Component.translatable("message.mms_metro.wrench_needs", missing));
                 return InteractionResult.FAIL;
             }
+            parts = TrainParts.fit(inventory, parts.cars());
         }
 
-        Consist train = ConsistManager.spawn(world, pos, facing, cars, MmsMetro.config(), false);
-        if (train == null) {
+        RailPath path = ConsistManager.pathFrom(world, pos, facing);
+        if (path == null) {
             if (player != null) {
                 player.sendOverlayMessage(Component.translatable("message.mms_metro.wrench_no_path"));
             }
             return InteractionResult.FAIL;
         }
+        if (!ConsistManager.hasRoom(world, path, parts.cars(), MmsMetro.config())) {
+            if (player != null) {
+                player.sendOverlayMessage(Component.translatable("message.mms_metro.wrench_no_room", parts.cars()));
+            }
+            return InteractionResult.FAIL;
+        }
 
+        Consist train = ConsistManager.spawn(world, path, parts.cars(), MmsMetro.config(), false, parts.tailFurnace());
         if (player != null) {
             train.setOwner(player.getUUID());
         }
         if (!free) {
-            train.setPaid(true);
-            Inventory inventory = player.getInventory();
-            take(inventory, Items.MINECART, minecarts);
-            take(inventory, Items.BLAST_FURNACE, furnaces);
-            take(inventory, Items.IRON_CHAIN, chains);
+            train.setPaid(parts.furnaces());
+            parts.takeFrom(player.getInventory());
             context.getItemInHand().hurtAndBreak(1, player, context.getHand());
         }
         return InteractionResult.SUCCESS;
@@ -79,7 +82,7 @@ public class MetroSpawnerItem extends Item {
 
     // How many of an item the inventory lacks for an amount, as "count name", or null when it has enough.
     private static Component shortfall(Inventory inventory, Item item, int needed) {
-        int lacking = needed - count(inventory, item);
+        int lacking = needed - inventory.countItem(item);
         return lacking > 0 ? Component.literal(lacking + " ").append(item.getDefaultInstance().getHoverName()) : null;
     }
 
@@ -92,30 +95,5 @@ public class MetroSpawnerItem extends Item {
             }
         }
         return joined;
-    }
-
-    // Items of one kind across the whole inventory.
-    private static int count(Inventory inventory, Item item) {
-        int total = 0;
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            if (stack.is(item)) {
-                total += stack.getCount();
-            }
-        }
-        return total;
-    }
-
-    // Removes an amount of one item kind from the inventory.
-    private static void take(Inventory inventory, Item item, int amount) {
-        int left = amount;
-        for (int slot = 0; slot < inventory.getContainerSize() && left > 0; slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            if (stack.is(item)) {
-                int used = Math.min(left, stack.getCount());
-                stack.shrink(used);
-                left -= used;
-            }
-        }
     }
 }

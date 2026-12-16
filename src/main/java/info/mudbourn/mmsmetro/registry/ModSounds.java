@@ -7,7 +7,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 
 // Registers the mod's custom train sound events. Rolling and rail noise reuse
-// vanilla sounds; these four cover the station stop cycle.
+// vanilla sounds; these cover the station stop cycle, the furnace and the wheels.
 public final class ModSounds {
 
     // Plays as a train brakes into a station.
@@ -22,15 +22,27 @@ public final class ModSounds {
     // Plays as a train pulls away from a station.
     public static SoundEvent DEPARTURE;
 
-    // Steam hiss as a train's furnace is lit.
-    public static SoundEvent FURNACE_START;
+    // Steam hiss as a standing train starts to accelerate.
+    public static SoundEvent ACCELERATE;
+
+    // Click of a train's furnace being switched on.
+    public static SoundEvent FURNACE_ON;
+
+    // Click of a train's furnace being switched off.
+    public static SoundEvent FURNACE_OFF;
+
+    // Seamless loop of wheels grinding on the rail.
+    public static SoundEvent GRIND;
 
     public static void register() {
         TRAIN_INCOMING = register("train_incoming");
         ARRIVAL = register("arrival");
         BUFFER_WAIT = register("buffer_wait");
         DEPARTURE = register("departure");
-        FURNACE_START = register("furnace_start");
+        ACCELERATE = register("accelerate");
+        FURNACE_ON = register("furnace_on");
+        FURNACE_OFF = register("furnace_off");
+        GRIND = register("grind");
     }
 
     private static SoundEvent register(String name) {

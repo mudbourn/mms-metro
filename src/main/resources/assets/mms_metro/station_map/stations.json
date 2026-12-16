@@ -1,0 +1,261 @@
+{
+  "size": 1600,
+  "stations": [
+    {
+      "name": "Allium Peaks",
+      "x": 1300,
+      "y": 1340,
+      "radius": 18,
+      "label_x": 1402,
+      "label_y": 1523
+    },
+    {
+      "name": "Aspenia",
+      "x": 380,
+      "y": 160,
+      "radius": 28,
+      "label_x": 279,
+      "label_y": 231
+    },
+    {
+      "name": "Bellwoods",
+      "x": 260,
+      "y": 1300,
+      "radius": 18,
+      "label_x": 243,
+      "label_y": 1219
+    },
+    {
+      "name": "Bessarion",
+      "x": 620,
+      "y": 940,
+      "radius": 18,
+      "label_x": 713,
+      "label_y": 1018
+    },
+    {
+      "name": "Blackwell",
+      "x": 840,
+      "y": 1260,
+      "radius": 18,
+      "label_x": 789,
+      "label_y": 1321
+    },
+    {
+      "name": "Boom Point",
+      "x": 920,
+      "y": 420,
+      "radius": 18,
+      "label_x": 776,
+      "label_y": 441
+    },
+    {
+      "name": "Bunker",
+      "x": 540,
+      "y": 540,
+      "radius": 18,
+      "label_x": 633,
+      "label_y": 462
+    },
+    {
+      "name": "Caledon",
+      "x": 620,
+      "y": 1500,
+      "radius": 18,
+      "label_x": 679,
+      "label_y": 1549
+    },
+    {
+      "name": "Castle Valley",
+      "x": 500,
+      "y": 1060,
+      "radius": 18,
+      "label_x": 392,
+      "label_y": 997
+    },
+    {
+      "name": "Cherry Park",
+      "x": 920,
+      "y": 620,
+      "radius": 28,
+      "label_x": 781,
+      "label_y": 553
+    },
+    {
+      "name": "Crimson Hill",
+      "x": 880,
+      "y": 1020,
+      "radius": 18,
+      "label_x": 736,
+      "label_y": 1041
+    },
+    {
+      "name": "Delmon",
+      "x": 160,
+      "y": 160,
+      "radius": 18,
+      "label_x": 219,
+      "label_y": 209
+    },
+    {
+      "name": "Ebony Falls",
+      "x": 1220,
+      "y": 1480,
+      "radius": 18,
+      "label_x": 1279,
+      "label_y": 1529
+    },
+    {
+      "name": "Edenvale",
+      "x": 1180,
+      "y": 220,
+      "radius": 18,
+      "label_x": 1195,
+      "label_y": 289
+    },
+    {
+      "name": "Elgin",
+      "x": 120,
+      "y": 800,
+      "radius": 18,
+      "label_x": 179,
+      "label_y": 849
+    },
+    {
+      "name": "Equestria",
+      "x": 660,
+      "y": 220,
+      "radius": 18,
+      "label_x": 719,
+      "label_y": 269
+    },
+    {
+      "name": "Fort Kelvin",
+      "x": 800,
+      "y": 840,
+      "radius": 28,
+      "label_x": 630,
+      "label_y": 840
+    },
+    {
+      "name": "Groveside",
+      "x": 1060,
+      "y": 1240,
+      "radius": 18,
+      "label_x": 1153,
+      "label_y": 1162
+    },
+    {
+      "name": "Harcourt",
+      "x": 1480,
+      "y": 1420,
+      "radius": 18,
+      "label_x": 1449,
+      "label_y": 1272
+    },
+    {
+      "name": "Hoenheim",
+      "x": 580,
+      "y": 1260,
+      "radius": 28,
+      "label_x": 673,
+      "label_y": 1182
+    },
+    {
+      "name": "Marion",
+      "x": 140,
+      "y": 1480,
+      "radius": 18,
+      "label_x": 199,
+      "label_y": 1529
+    },
+    {
+      "name": "New Vegas",
+      "x": 1460,
+      "y": 720,
+      "radius": 18,
+      "label_x": 1472,
+      "label_y": 602
+    },
+    {
+      "name": "Ocram",
+      "x": 740,
+      "y": 620,
+      "radius": 18,
+      "label_x": 1025,
+      "label_y": 786
+    },
+    {
+      "name": "Orihara",
+      "x": 1200,
+      "y": 620,
+      "radius": 18,
+      "label_x": 1247,
+      "label_y": 727
+    },
+    {
+      "name": "Peaceland",
+      "x": 1380,
+      "y": 260,
+      "radius": 18,
+      "label_x": 1363,
+      "label_y": 179
+    },
+    {
+      "name": "Remotus",
+      "x": 680,
+      "y": 720,
+      "radius": 18,
+      "label_x": 587,
+      "label_y": 798
+    },
+    {
+      "name": "Serpent's Coast",
+      "x": 1160,
+      "y": 1340,
+      "radius": 28,
+      "label_x": 1067,
+      "label_y": 1418
+    },
+    {
+      "name": "Strandway",
+      "x": 920,
+      "y": 220,
+      "radius": 28,
+      "label_x": 1061,
+      "label_y": 275
+    },
+    {
+      "name": "Sycamore",
+      "x": 420,
+      "y": 380,
+      "radius": 18,
+      "label_x": 276,
+      "label_y": 359
+    },
+    {
+      "name": "Vermillion",
+      "x": 1060,
+      "y": 700,
+      "radius": 18,
+      "label_x": 1232,
+      "label_y": 767
+    },
+    {
+      "name": "Vinewood",
+      "x": 540,
+      "y": 720,
+      "radius": 28,
+      "label_x": 399,
+      "label_y": 665
+    },
+    {
+      "name": "Ymir",
+      "x": 380,
+      "y": 760,
+      "radius": 18,
+      "label_x": 397,
+      "label_y": 841
+    }
+  ]
+}

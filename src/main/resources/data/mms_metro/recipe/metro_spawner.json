@@ -5,9 +5,9 @@
     "N": "minecraft:iron_nugget"
   },
   "pattern": [
-    " A",
-    "N ",
-    "N "
+    " N ",
+    " AN",
+    "A  "
   ],
   "result": {
     "count": 1,

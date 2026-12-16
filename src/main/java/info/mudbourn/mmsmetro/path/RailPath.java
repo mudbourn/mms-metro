@@ -527,6 +527,9 @@ public final class RailPath {
 
         private boolean strandedAt;
 
+        // The chunks the walk found not loaded.
+        private final LongSet missing = new LongOpenHashSet();
+
         // The path this walk rebakes, followed through chunks that are not loaded; null for a fresh bake.
         private final RailPath fallback;
 
@@ -550,6 +553,7 @@ public final class RailPath {
             }
             this.missed = true;
             this.misses++;
+            this.missing.add(ChunkPos.pack(cx, cz));
             return false;
         }
 
@@ -576,11 +580,36 @@ public final class RailPath {
         return walk.missed ? null : path;
     }
 
+    // The chunks a path runs into that are not loaded, as far as the loaded ones show; empty once buildLoaded can bake it.
+    public static LongSet missingChunks(Level world, BlockPos start, Direction initialDir, int maxNodes) {
+        Walk walk = new Walk(world, true, null);
+        walkRails(walk, start, initialDir, maxNodes);
+        return walk.missing;
+    }
+
     // Rebakes a path without loading chunks, keeping the old track and markers where chunks are not loaded; null when the walk stops at an unloaded chunk the old path does not explain.
     public static RailPath rebuildLoaded(Level world, RailPath old, int maxNodes) {
         Walk walk = new Walk(world, true, old);
         RailPath path = walkRails(walk, old.key.origin(), old.key.dir(), maxNodes);
         return walk.strandedAt ? null : path;
+    }
+
+    // True when rail, or a chunk that is not loaded, lies past the last node, so the path stops short of where the track does.
+    public boolean stopsShort(Level world) {
+        int last = this.nodes.size() - 1;
+        if (this.loop || last < 1 || last >= MAX_NODES) {
+            return false;
+        }
+        Walk walk = new Walk(world, true, null);
+        BlockPos end = this.nodes.get(last);
+        BlockPos before = this.nodes.get(last - 1);
+        RailShape shape = railShape(walk, end);
+        if (shape == null) {
+            return walk.missed;
+        }
+        Direction travel = Direction.getApproximateNearest(end.getX() - before.getX(), 0.0, end.getZ() - before.getZ());
+        BlockPos next = step(walk, end, shape, exitFrom(walk, end, shape, travel));
+        return next != null || walk.missed;
     }
 
     private static RailPath walkRails(Walk walk, BlockPos start, Direction initialDir, int maxNodes) {
@@ -633,11 +662,7 @@ public final class RailPath {
                 break;
             }
 
-            Direction exit = junctionExit(walk, next, travel);
-            if (exit == null) {
-                Direction[] conns = connections(nextShape);
-                exit = dot(conns[0], travel) >= dot(conns[1], travel) ? conns[0] : conns[1];
-            }
+            Direction exit = exitFrom(walk, next, nextShape, travel);
 
             WalkState walkState = new WalkState(next.immutable(), exit);
             Integer seen = stateIndex.get(walkState);
@@ -664,6 +689,9 @@ public final class RailPath {
             points.add(points.get(loopStartIndex));
         }
 
+        if (old == null && walk.strandedAt) {
+            return new RailPath(key, points, nodes, false, 0);
+        }
         scanMarks(walk, nodes, marks, bumpMarks);
         if (old != null) {
             keepUnseenMarks(walk, old, nodes, marks, bumpMarks);
@@ -928,6 +956,16 @@ public final class RailPath {
             return junction.getExit(travel);
         }
         return null;
+    }
+
+    // The heading a train arriving on a rail leaves it by: its junction's route, else the end of the rail most in line.
+    private static Direction exitFrom(Walk walk, BlockPos node, RailShape shape, Direction travel) {
+        Direction routed = junctionExit(walk, node, travel);
+        if (routed != null) {
+            return routed;
+        }
+        Direction[] conns = connections(shape);
+        return dot(conns[0], travel) >= dot(conns[1], travel) ? conns[0] : conns[1];
     }
 
     private static RailShape railShape(Walk walk, BlockPos pos) {

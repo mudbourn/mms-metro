@@ -23,11 +23,32 @@
       "mms_metro:departure"
     ]
   },
-  "furnace_start": {
+  "accelerate": {
     "category": "neutral",
-    "subtitle": "subtitles.mms_metro.furnace_start",
+    "subtitle": "subtitles.mms_metro.accelerate",
     "sounds": [
-      "mms_metro:furnace_start"
+      "mms_metro:accelerate"
+    ]
+  },
+  "furnace_on": {
+    "category": "neutral",
+    "subtitle": "subtitles.mms_metro.furnace_on",
+    "sounds": [
+      "mms_metro:furnace_on"
+    ]
+  },
+  "furnace_off": {
+    "category": "neutral",
+    "subtitle": "subtitles.mms_metro.furnace_off",
+    "sounds": [
+      "mms_metro:furnace_off"
+    ]
+  },
+  "grind": {
+    "category": "neutral",
+    "subtitle": "subtitles.mms_metro.grind",
+    "sounds": [
+      "mms_metro:grind"
     ]
   }
 }

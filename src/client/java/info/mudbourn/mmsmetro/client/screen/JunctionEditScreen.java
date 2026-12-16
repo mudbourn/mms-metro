@@ -1,82 +1,157 @@
 package info.mudbourn.mmsmetro.client.screen;
 
+import info.mudbourn.mmsmetro.block.entity.JunctionType;
+import info.mudbourn.mmsmetro.client.render.JunctionPreviewRenderer;
+import info.mudbourn.mmsmetro.client.render.JunctionRailModels;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 
-// The junction editor: one exit button per heading a train may arrive on, cycling the track follow and the three forward exits.
+// The junction editor: a list of junction rails beside a preview of the picked one, drawn the way the player looks at it.
 public class JunctionEditScreen extends Screen {
 
-    private static final int FIELD_WIDTH = 260;
-    private static final int FIELD_HEIGHT = 20;
-    private static final int ROW_GAP = 42;
+    private static final int PANEL_WIDTH = 270;
+    private static final int LIST_WIDTH = 124;
+    private static final int ROW_HEIGHT = 22;
+    private static final int BUTTON_HEIGHT = 20;
+    private static final int PREVIEW_LEFT = LIST_WIDTH + 8;
+    private static final int PREVIEW_WIDTH = PANEL_WIDTH - PREVIEW_LEFT;
+    private static final int PREVIEW_BACKGROUND = 0xA0101010;
+    private static final int LABEL_COLOR = 0xFFFFFFFF;
 
     private final MetroNetworking.OpenJunctionScreen data;
-    private String north;
-    private String south;
-    private String east;
-    private String west;
+    private final List<JunctionType> types;
+    // World direction at the top of the preview.
+    private final Direction view;
+    private JunctionType type;
+    private Direction direction;
+    private Button directionButton;
+    private MultiLineTextWidget description;
 
     public JunctionEditScreen(MetroNetworking.OpenJunctionScreen data) {
         super(Component.literal("Edit Junction"));
         this.data = data;
-        this.north = normalise(data.north());
-        this.south = normalise(data.south());
-        this.east = normalise(data.east());
-        this.west = normalise(data.west());
+        this.type = data.rail();
+        this.direction = data.direction();
+        this.view = Minecraft.getInstance().player.getDirection();
+        this.types = new ArrayList<>(JunctionType.choices());
+        if (data.rail() == JunctionType.CUSTOM) {
+            this.types.add(JunctionType.CUSTOM);
+        }
     }
 
     @Override
     protected void init() {
-        int left = this.width / 2 - FIELD_WIDTH / 2;
-        int top = this.height / 2 - 96;
+        int left = left();
+        int top = top();
+        int titleWidth = this.font.width(this.title);
+        this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 14, titleWidth, 9, this.title, this.font));
 
-        row(left, top, "Train heading NORTH (in from the south) exits:", this.north,
-            List.of("", "NORTH", "EAST", "WEST"), v -> this.north = v);
-        row(left, top + ROW_GAP, "Train heading EAST (in from the west) exits:", this.east,
-            List.of("", "EAST", "NORTH", "SOUTH"), v -> this.east = v);
-        row(left, top + ROW_GAP * 2, "Train heading SOUTH (in from the north) exits:", this.south,
-            List.of("", "SOUTH", "EAST", "WEST"), v -> this.south = v);
-        row(left, top + ROW_GAP * 3, "Train heading WEST (in from the east) exits:", this.west,
-            List.of("", "WEST", "NORTH", "SOUTH"), v -> this.west = v);
+        for (int i = 0; i < this.types.size(); i++) {
+            JunctionType row = this.types.get(i);
+            Button button = Button.builder(Component.literal(row.label()), b -> {
+                this.type = row;
+                refresh();
+            }).bounds(left, top + i * ROW_HEIGHT, LIST_WIDTH, BUTTON_HEIGHT).build();
+            button.setOverrideRenderHighlightedSprite(() -> this.type == row || button.isHoveredOrFocused());
+            this.addRenderableWidget(button);
+        }
 
-        int buttons = top + ROW_GAP * 4;
+        int listBottom = top + this.types.size() * ROW_HEIGHT;
+        this.directionButton = this.addRenderableWidget(Button.builder(Component.empty(), b -> {
+            this.direction = this.direction.getClockWise();
+            refresh();
+        }).bounds(left + PREVIEW_LEFT, listBottom - ROW_HEIGHT, PREVIEW_WIDTH, BUTTON_HEIGHT).build());
+
+        this.description = this.addRenderableWidget(
+            new MultiLineTextWidget(left, listBottom + 4, Component.empty(), this.font).setMaxWidth(PANEL_WIDTH));
+
+        int buttons = listBottom + 28;
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
-            .bounds(left, buttons, FIELD_WIDTH / 2 - 2, 20).build());
+            .bounds(left, buttons, PANEL_WIDTH / 2 - 2, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
-            .bounds(left + FIELD_WIDTH / 2 + 2, buttons, FIELD_WIDTH / 2 - 2, 20).build());
+            .bounds(left + PANEL_WIDTH / 2 + 2, buttons, PANEL_WIDTH / 2 - 2, BUTTON_HEIGHT).build());
+        refresh();
     }
 
-    // Builds one row: a caption above an exit button cycling the given options.
-    private void row(int left, int top, String caption, String value, List<String> options,
-                     java.util.function.Consumer<String> setter) {
-        this.addRenderableWidget(new StringWidget(left, top, FIELD_WIDTH, 9, Component.literal(caption), this.font));
-        String initial = options.contains(value) ? value : "";
-        setter.accept(initial);
-        this.addRenderableWidget(CycleButton.builder(
-                (String d) -> Component.literal(d.isEmpty() ? "Follow the track" : d), initial)
-            .withValues(options)
-            .displayOnlyValue()
-            .create(left, top + 11, FIELD_WIDTH, FIELD_HEIGHT, Component.literal(caption),
-                (button, v) -> setter.accept(v)));
+    // Left edge of the panel.
+    private int left() {
+        return (this.width - PANEL_WIDTH) / 2;
     }
 
-    // Upper-cases a stored exit name.
-    private static String normalise(String value) {
-        return value.trim().toUpperCase(java.util.Locale.ROOT);
+    // Top edge of the list, with the whole panel centred on the screen.
+    private int top() {
+        return (this.height - this.types.size() * ROW_HEIGHT - 48) / 2 + 7;
+    }
+
+    // Updates the direction button and description for the picked rail.
+    private void refresh() {
+        this.directionButton.active = this.type.directional();
+        this.directionButton.setMessage(Component.literal(
+            this.type.directional() ? "Direction: " + name(this.direction) : "Same in every direction"));
+        this.description.setMessage(Component.literal(describe()));
+    }
+
+    // What trains do on the picked rail, in world directions.
+    private String describe() {
+        String ahead = name(this.direction);
+        String back = name(this.direction.getOpposite());
+        String right = name(this.direction.getClockWise());
+        String left = name(this.direction.getCounterClockWise());
+        return switch (this.type) {
+            case SPLIT_LEFT -> "Trains heading " + ahead + " turn " + left + ". Trains heading " + back + " go straight.";
+            case SPLIT_RIGHT -> "Trains heading " + ahead + " turn " + right + ". Trains heading " + back + " go straight.";
+            case MERGE_LEFT -> "Trains heading " + right + " turn " + ahead + ". Trains heading " + ahead + " go straight.";
+            case MERGE_RIGHT -> "Trains heading " + left + " turn " + ahead + ". Trains heading " + ahead + " go straight.";
+            case CROSSING -> "Every train goes straight.";
+            case FOLLOW -> "Trains follow the rail as it is laid.";
+            case CUSTOM -> "This junction has its own routes. Picking a rail replaces them.";
+        };
+    }
+
+    private static String name(Direction direction) {
+        return direction.getName();
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        int x = left() + PREVIEW_LEFT;
+        int y = top();
+        int height = (this.types.size() - 1) * ROW_HEIGHT - 2;
+        int centerX = x + PREVIEW_WIDTH / 2;
+        int centerY = y + height / 2;
+        graphics.fill(x, y, x + PREVIEW_WIDTH, y + height, PREVIEW_BACKGROUND);
+
+        BlockStateModel model = JunctionRailModels.model(this.type, JunctionRailModels.quartersBetween(this.view, this.direction));
+        if (model != null) {
+            JunctionPreviewRenderer.submit(graphics, model, centerX - height / 2, y, height);
+        }
+
+        graphics.centeredText(this.font, letter(this.view), centerX, y + 3, LABEL_COLOR);
+        graphics.centeredText(this.font, letter(this.view.getOpposite()), centerX, y + height - 11, LABEL_COLOR);
+        graphics.centeredText(this.font, letter(this.view.getClockWise()), x + PREVIEW_WIDTH - 8, centerY - 4, LABEL_COLOR);
+        graphics.centeredText(this.font, letter(this.view.getCounterClockWise()), x + 8, centerY - 4, LABEL_COLOR);
+    }
+
+    // The compass letter of a direction.
+    private static String letter(Direction direction) {
+        return name(direction).substring(0, 1).toUpperCase(Locale.ROOT);
     }
 
     private void save() {
-        ClientPlayNetworking.send(new MetroNetworking.JunctionEdit(this.data.pos(),
-            this.north,
-            this.south,
-            this.east,
-            this.west));
+        ClientPlayNetworking.send(new MetroNetworking.JunctionEdit(this.data.pos(), this.type, this.direction));
         this.onClose();
     }
 

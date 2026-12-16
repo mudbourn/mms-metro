@@ -37,6 +37,7 @@ public final class MetroComputerCraft {
             }
         });
         ServerTickEvents.END_LEVEL_TICK.register(MetroComputerCraft::notifyLoaded);
+        ServerTickEvents.END_LEVEL_TICK.register(ComputerLinks::tick);
     }
 
     // The station block entity at pos when its chunk is already loaded, read without loading or waiting for the chunk.

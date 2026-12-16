@@ -6,15 +6,20 @@ import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import info.mudbourn.mmsmetro.MmsMetro;
+import info.mudbourn.mmsmetro.block.entity.CirculationBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import info.mudbourn.mmsmetro.config.MetroConfig;
+import info.mudbourn.mmsmetro.path.RailPath;
+import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.Consist;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.Dispatcher;
 import info.mudbourn.mmsmetro.train.MetroState;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -35,23 +40,15 @@ public final class MetroCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("metro")
-            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .then(Commands.literal("spawn")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .executes(context -> spawn(context.getSource(), 0))
                 .then(Commands.argument("cars", IntegerArgumentType.integer(1, 32))
                     .executes(context -> spawn(context.getSource(),
                         IntegerArgumentType.getInteger(context, "cars")))))
-            .then(Commands.literal("circulate")
-                .then(Commands.argument("line", StringArgumentType.word())
-                    .suggests((ctx, builder) -> suggestLineIds(ctx.getSource(), builder))
-                    .executes(context -> circulate(context.getSource(),
-                        StringArgumentType.getString(context, "line"),
-                        0))
-                    .then(Commands.argument("trains", IntegerArgumentType.integer(1, 64))
-                        .executes(context -> circulate(context.getSource(),
-                            StringArgumentType.getString(context, "line"),
-                            IntegerArgumentType.getInteger(context, "trains"))))))
+            .then(buildCirculateTree())
             .then(Commands.literal("remove")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("all")
                     .executes(context -> removeAll(context.getSource())))
                 .then(Commands.literal("nearest")
@@ -59,23 +56,26 @@ public final class MetroCommand {
                 .then(Commands.literal("line")
                     .then(Commands.argument("line", StringArgumentType.word())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
-                            ConsistManager.activeLineIds(ctx.getSource().getLevel()), builder))
+                            ConsistManager.activeLineIds(ctx.getSource().getLevel(), true), builder))
                         .executes(context -> removeLine(context.getSource(),
                             StringArgumentType.getString(context, "line"))))))
             .then(Commands.literal("rebake")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .executes(context -> rebake(context.getSource(), null))
                 .then(Commands.literal("all")
                     .executes(context -> rebake(context.getSource(), null)))
                 .then(Commands.argument("line", StringArgumentType.word())
                     .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
-                        ConsistManager.activeLineIds(ctx.getSource().getLevel()), builder))
+                        ConsistManager.activeLineIds(ctx.getSource().getLevel(), false), builder))
                     .executes(context -> rebake(context.getSource(),
                         StringArgumentType.getString(context, "line")))))
             .then(Commands.literal("list")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .executes(context -> list(context.getSource(), false))
                 .then(Commands.literal("stuck")
                     .executes(context -> list(context.getSource(), true))))
             .then(Commands.literal("config")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                 .executes(context -> showConfig(context.getSource()))
                 .then(Commands.argument("key", StringArgumentType.word())
                     .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(MetroConfig.KEYS, builder))
@@ -86,9 +86,50 @@ public final class MetroCommand {
             .then(buildStationTree()));
     }
 
+    // The /metro circulate ... subtree: from a named circulation block for its owner, or legacy seeding at the stations of a line for gamemasters.
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildCirculateTree() {
+        return Commands.literal("circulate")
+            .then(Commands.literal("block")
+                .then(Commands.argument("name", StringArgumentType.string())
+                    .suggests((ctx, builder) -> suggestDepots(ctx.getSource(), builder))
+                    .executes(context -> circulateBlock(context.getSource(),
+                        StringArgumentType.getString(context, "name"),
+                        Dispatcher.AUTOMATIC,
+                        false))
+                    .then(Commands.literal("free")
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .executes(context -> circulateBlock(context.getSource(),
+                            StringArgumentType.getString(context, "name"),
+                            Dispatcher.AUTOMATIC,
+                            true)))
+                    .then(Commands.argument("trains", IntegerArgumentType.integer(0, Dispatcher.MAX_TRAINS))
+                        .executes(context -> circulateBlock(context.getSource(),
+                            StringArgumentType.getString(context, "name"),
+                            IntegerArgumentType.getInteger(context, "trains"),
+                            false))
+                        .then(Commands.literal("free")
+                            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                            .executes(context -> circulateBlock(context.getSource(),
+                                StringArgumentType.getString(context, "name"),
+                                IntegerArgumentType.getInteger(context, "trains"),
+                                true))))))
+            .then(Commands.literal("legacy")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("line", StringArgumentType.word())
+                    .suggests((ctx, builder) -> suggestLineIds(ctx.getSource(), builder))
+                    .executes(context -> circulate(context.getSource(),
+                        StringArgumentType.getString(context, "line"),
+                        0))
+                    .then(Commands.argument("trains", IntegerArgumentType.integer(1, 64))
+                        .executes(context -> circulate(context.getSource(),
+                            StringArgumentType.getString(context, "line"),
+                            IntegerArgumentType.getInteger(context, "trains"))))));
+    }
+
     // The /metro station ... subtree, editing the block the player looks at; text fields take the rest of the line so names may contain spaces.
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildStationTree() {
         return Commands.literal("station")
+            .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .executes(context -> stationInfo(context.getSource()))
             .then(Commands.literal("info")
                 .executes(context -> stationInfo(context.getSource())))
@@ -142,11 +183,16 @@ public final class MetroCommand {
         ServerPlayer player = source.getPlayer();
         Direction facing = player != null ? player.getDirection() : Direction.NORTH;
         int count = cars > 0 ? Math.max(2, cars) : MmsMetro.config().trainCars();
-        Consist consist = ConsistManager.spawn(world, rail, facing, count, MmsMetro.config(), true);
-        if (consist == null) {
+        RailPath path = ConsistManager.pathFrom(world, rail, facing);
+        if (path == null) {
             source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Could not resolve a rail path from there."));
             return 0;
         }
+        if (!ConsistManager.hasRoom(world, path, count, MmsMetro.config())) {
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Not enough room for a " + count + "-car train there."));
+            return 0;
+        }
+        ConsistManager.spawn(world, path, count, MmsMetro.config(), true, true);
 
         source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, "Spawned a " + count + "-car train."), true);
         return 1;
@@ -157,6 +203,56 @@ public final class MetroCommand {
             CommandSourceStack source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
         return SharedSuggestionProvider.suggest(
             info.mudbourn.mmsmetro.station.StationIndex.lineIds(source.getLevel()), builder);
+    }
+
+    // Suggests the circulation blocks the source may command, quoting names that need it.
+    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestDepots(
+            CommandSourceStack source, com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
+        String typed = builder.getRemainingLowerCase();
+        String start = typed.startsWith("\"") ? typed.substring(1) : typed;
+        for (String name : CirculationIndex.names(source.getLevel(), owner -> mayCommand(source, owner))) {
+            if (name.toLowerCase(java.util.Locale.ROOT).startsWith(start)) {
+                builder.suggest(StringArgumentType.escapeIfRequired(name));
+            }
+        }
+        return builder.buildFuture();
+    }
+
+    // True for a gamemaster or the owner of a circulation block.
+    private static boolean mayCommand(CommandSourceStack source, java.util.UUID owner) {
+        ServerPlayer player = source.getPlayer();
+        return Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+            || (player != null && player.getUUID().equals(owner));
+    }
+
+    // Starts, resizes or stops circulation from a named block, loading its chunk first without holding up the server.
+    private static int circulateBlock(CommandSourceStack source, String name, int trains, boolean free) {
+        ServerLevel world = source.getLevel();
+        BlockPos pos = CirculationIndex.find(world, name);
+        if (pos == null || !mayCommand(source, CirculationIndex.owner(world, pos))) {
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "You have no circulation block named '" + name + "' here."));
+            return 0;
+        }
+        Dispatcher.load(world, pos).thenRunAsync(() -> applyCirculation(source, pos, trains, free), world.getServer());
+        return 1;
+    }
+
+    private static void applyCirculation(CommandSourceStack source, BlockPos pos, int trains, boolean free) {
+        ServerLevel world = source.getLevel();
+        if (!world.isLoaded(pos) || !(world.getBlockEntity(pos) instanceof CirculationBlockEntity depot)) {
+            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "That circulation block could not be loaded."));
+            return;
+        }
+        depot.setTarget(trains);
+        if (free) {
+            depot.setFree(true);
+        }
+        String result = depot.depotName() + switch (trains) {
+            case 0 -> " releases no more trains.";
+            case Dispatcher.AUTOMATIC -> " keeps as many trains running as its direction needs" + (depot.isFree() ? " for free." : ".");
+            default -> " keeps " + trains + " train(s) running" + (depot.isFree() ? " for free." : ".");
+        };
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, GlobalPos.of(world.dimension(), pos), result), true);
     }
 
     private static int circulate(CommandSourceStack source, String line, int wanted) {
@@ -170,19 +266,19 @@ public final class MetroCommand {
 
     private static int removeLine(CommandSourceStack source, String line) {
         int removed = ConsistManager.removeByLine(source.getLevel(), line);
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.LINE, "Removed " + removed + " train(s) on line " + line + "."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.LINE, "Removed " + removed + " ownerless train(s) on line " + line + "."), true);
         return removed;
     }
 
     private static int removeAll(CommandSourceStack source) {
         int removed = ConsistManager.removeAll(source.getLevel());
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, "Removed " + removed + " train(s)."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, "Removed " + removed + " ownerless train(s)."), true);
         return removed;
     }
 
     private static int removeNearest(CommandSourceStack source) {
         boolean removed = ConsistManager.removeNearest(source.getLevel(), source.getPosition());
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, removed ? "Removed the nearest train." : "No trains to remove."), true);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.TRAIN, removed ? "Removed the nearest ownerless train." : "No ownerless trains to remove."), true);
         return removed ? 1 : 0;
     }
 
@@ -203,7 +299,7 @@ public final class MetroCommand {
                 continue;
             }
             BlockPos at = consist.headBlock();
-            Component line = MetroAlerts.line(MetroAlerts.Tag.TRAIN, at, consist.id().toString().substring(0, 8) + " " + consist.summary());
+            Component line = MetroAlerts.line(MetroAlerts.Tag.TRAIN, GlobalPos.of(source.getLevel().dimension(), at), consist.id().toString().substring(0, 8) + " " + consist.summary());
             source.sendSuccess(() -> line, false);
             shown++;
         }
@@ -237,7 +333,7 @@ public final class MetroCommand {
         }
         editor.accept(station);
         MetroState.markPathsDirty(source.getLevel(), station.getBlockPos());
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, station.getBlockPos(), "Updated " + field + "."), false);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, GlobalPos.of(source.getLevel().dimension(), station.getBlockPos()), "Updated " + field + "."), false);
         return 1;
     }
 
@@ -256,7 +352,7 @@ public final class MetroCommand {
             + ", terminus=" + s.isTerminus()
             + ", hub=" + s.isHub()
             + ", transfer=" + s.getTransferLine();
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, s.getBlockPos(), info), false);
+        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, GlobalPos.of(source.getLevel().dimension(), s.getBlockPos()), info), false);
         return 1;
     }
 

@@ -4,11 +4,17 @@
   "package": "info.mudbourn.mmsmetro.mixin.client",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "AmbientDimensionMixin",
+    "BiomeAmbientSoundsHandlerMixin",
+    "ChannelAccessor",
+    "ClientLevelMixin",
     "ExperienceBarMixin",
     "HudMixin",
     "HumanoidModelMixin",
     "HumanoidRenderStateMixin",
-    "LivingEntityRendererMixin"
+    "LivingEntityRendererMixin",
+    "SoundEngineAccessor",
+    "SoundManagerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

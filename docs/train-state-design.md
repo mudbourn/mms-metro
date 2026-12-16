@@ -72,7 +72,9 @@ entities loaded (`isChunkLoaded`), even outside simulation distance, make sure a
 `applyCarPositions` does now. If the chunk does not, discard the view.
 
 `TrainTickets` holds a radius-2 `TRAIN` ticket, which entity-ticks only the
-centre chunk, on every chunk a car occupies. A ticket stays 100 ticks after
+centre chunk, on every chunk a car occupies within 11 chunks of a player.
+Around other cars it holds radius-1 tickets on the 3x3 chunks, which load and
+block-tick the same area but tick no mobs. A ticket stays 100 ticks after
 the last car leaves its chunk, so a train does not swap tickets at each
 border. Tickets are never serialized.
 

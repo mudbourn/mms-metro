@@ -10,6 +10,8 @@ import info.mudbourn.mmsmetro.path.PathKey;
 import info.mudbourn.mmsmetro.path.PathReverse;
 import info.mudbourn.mmsmetro.path.PathStation;
 import info.mudbourn.mmsmetro.path.RailPath;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -59,7 +61,16 @@ public final class MetroState extends SavedData {
     // Departure logs per terminus station, kept in memory to space departures evenly.
     private final Map<Long, TerminusLog> termini = new HashMap<>();
 
+    // The line each circulation block releases trains onto, kept baked while the block stands.
+    private final Map<BlockPos, HeldLine> held = new HashMap<>();
+
     private final Set<PathKey> dirty = new LinkedHashSet<>();
+
+    // The longest version of each path a rebake cut short, so a rail put back restores the route at once.
+    private final Map<PathKey, RailPath> uncut = new HashMap<>();
+
+    // The chunks asked for on behalf of each path whose rebake met a chunk that is not loaded.
+    private final Map<PathKey, LongSet> awaited = new HashMap<>();
 
     private ServerLevel world;
 
@@ -176,21 +187,39 @@ public final class MetroState extends SavedData {
             return false;
         }
         train.discardViews();
+        Dispatcher.wakeLine(this.world, this, train);
         collectPaths();
         setDirty();
         return true;
     }
 
-    // Drops every train, returning how many there were.
-    int removeAllTrains() {
-        int count = this.trains.size();
-        for (Consist train : this.trains.values()) {
-            train.discardViews();
+    // The lines circulation blocks release trains onto, by block.
+    Map<BlockPos, HeldLine> heldLines() {
+        return this.held;
+    }
+
+    // Keeps a circulation block's line baked.
+    void holdPath(BlockPos depot, PathKey key, int target) {
+        HeldLine line = new HeldLine(key, target);
+        if (!line.equals(this.held.put(depot.immutable(), line))) {
+            setDirty();
         }
-        this.trains.clear();
-        collectPaths();
-        setDirty();
-        return count;
+    }
+
+    // Updates the number of trains a circulation block that already holds a line is set to.
+    void setHeldTarget(BlockPos depot, int target) {
+        HeldLine line = this.held.get(depot);
+        if (line != null) {
+            holdPath(depot, line.path(), target);
+        }
+    }
+
+    // Lets go of a removed circulation block's line.
+    void releasePath(BlockPos depot) {
+        if (this.held.remove(depot) != null) {
+            collectPaths();
+            setDirty();
+        }
     }
 
     // The baked path for a key, baking it and the turn-arounds it leads to when absent; null when no track lies there.
@@ -280,6 +309,11 @@ public final class MetroState extends SavedData {
             || block instanceof JunctionBlock;
     }
 
+    // Asks for a path to be baked again at the next rebake.
+    void requestRebake(PathKey key) {
+        this.dirty.add(key);
+    }
+
     // Marks every path dirty, or only those a train on the given line runs on.
     int markAllDirty(String lineId) {
         int marked = 0;
@@ -324,15 +358,18 @@ public final class MetroState extends SavedData {
         if (old == null) {
             return;
         }
-        RailPath fresh = loadedOnly ? RailPath.rebuildLoaded(this.world, old, RailPath.MAX_NODES) : bake(key, false);
+        RailPath fresh = loadedOnly ? rebuildLoaded(old) : bake(key, false);
         if (fresh != null && loadedOnly) {
             fresh.bakeReverses();
         }
         if (fresh == null) {
             this.dirty.add(key);
+            awaitTrack(key);
             return;
         }
+        this.awaited.remove(key);
         if (fresh.length() <= 0.0) {
+            this.held.values().removeIf(line -> line.path().equals(key));
             for (Consist train : this.trains.values()) {
                 if (train.path().key().equals(key)) {
                     train.markLost();
@@ -342,6 +379,15 @@ public final class MetroState extends SavedData {
         }
         warnIfRerouted(old, fresh);
         this.paths.put(key, fresh);
+        if (fresh.length() < old.length()) {
+            this.uncut.merge(
+                key,
+                old,
+                (kept, cut) -> kept.length() >= cut.length() ? kept : cut
+            );
+        } else if (this.uncut.containsKey(key) && fresh.length() >= this.uncut.get(key).length()) {
+            this.uncut.remove(key);
+        }
         for (PathReverse reverse : fresh.reverses()) {
             if (loadedOnly) {
                 pathLoaded(reverse.key());
@@ -354,6 +400,22 @@ public final class MetroState extends SavedData {
                 train.rebased(train.path(), fresh);
             }
         }
+    }
+
+    // Rebakes a path from loaded chunks, falling back on its version from before it was cut short; null when neither explains an unloaded chunk.
+    private RailPath rebuildLoaded(RailPath old) {
+        RailPath fresh = RailPath.rebuildLoaded(this.world, old, RailPath.MAX_NODES);
+        RailPath whole = this.uncut.get(old.key());
+        return fresh == null && whole != null
+            ? RailPath.rebuildLoaded(this.world, whole, RailPath.MAX_NODES)
+            : fresh;
+    }
+
+    // Asks for the chunks a path runs into, and renews those asked for before so the walk can go on past them.
+    private void awaitTrack(PathKey key) {
+        LongSet route = this.awaited.computeIfAbsent(key, k -> new LongOpenHashSet());
+        route.addAll(RailPath.missingChunks(this.world, key.origin(), key.dir(), RailPath.MAX_NODES));
+        route.forEach(chunk -> Dispatcher.load(this.world, chunk));
     }
 
     // Logs the stops a rebaked path gained or lost, since a changed rail shape can send its trains another way.
@@ -382,6 +444,9 @@ public final class MetroState extends SavedData {
     private void collectPaths() {
         Set<PathKey> keep = new HashSet<>();
         Deque<PathKey> queue = new ArrayDeque<>();
+        for (HeldLine line : this.held.values()) {
+            queue.add(line.path());
+        }
         for (Consist train : this.trains.values()) {
             queue.add(train.path().key());
         }
@@ -399,6 +464,8 @@ public final class MetroState extends SavedData {
         }
         this.paths.keySet().retainAll(keep);
         this.dirty.retainAll(keep);
+        this.uncut.keySet().retainAll(keep);
+        this.awaited.keySet().retainAll(keep);
     }
 
     private CompoundTag toNbt() {
@@ -413,6 +480,13 @@ public final class MetroState extends SavedData {
             trainList.add(train.toNbt());
         }
         nbt.put("Trains", trainList);
+        ListTag heldList = new ListTag();
+        for (Map.Entry<BlockPos, HeldLine> entry : this.held.entrySet()) {
+            CompoundTag depot = entry.getValue().toNbt();
+            depot.putLong("Pos", entry.getKey().asLong());
+            heldList.add(depot);
+        }
+        nbt.put("Depots", heldList);
         if (this.straysMigrated) {
             nbt.putBoolean("StraysMigrated", true);
         }
@@ -426,6 +500,14 @@ public final class MetroState extends SavedData {
         for (int i = 0; i < pathList.size(); i++) {
             RailPath path = RailPath.fromNbt(pathList.getCompoundOrEmpty(i));
             state.paths.put(path.key(), path);
+        }
+        ListTag heldList = nbt.getListOrEmpty("Depots");
+        for (int i = 0; i < heldList.size(); i++) {
+            CompoundTag depot = heldList.getCompoundOrEmpty(i);
+            state.held.put(
+                BlockPos.of(depot.getLongOr("Pos", 0L)),
+                HeldLine.fromNbt(depot)
+            );
         }
         ListTag trainList = nbt.getListOrEmpty("Trains");
         for (int i = 0; i < trainList.size(); i++) {

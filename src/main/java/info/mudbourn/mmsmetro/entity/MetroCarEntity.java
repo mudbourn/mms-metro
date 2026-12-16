@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.entity;
 
+import info.mudbourn.mmsmetro.registry.ModParticles;
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -409,6 +410,42 @@ public class MetroCarEntity extends Entity {
     // Upward speed of a smoke puff.
     private static final double CHIMNEY_SMOKE_RISE = 0.03;
 
+    // Friction per block per tick of speed lost, so a normal station brake grinds at about a third.
+    private static final double BRAKE_GRIND = 3.0;
+    // Speed lost per tick that counts as a full brake to the ear, and the speed below which its sound fades.
+    private static final double FULL_BRAKE = 0.03;
+    private static final double BRAKE_FADE_SPEED = 0.1;
+    // Friction of a full curve on the outer wheels, and the share of it the inner wheels feel.
+    private static final double CURVE_GRIND = 0.5;
+    private static final double INNER_SHARE = 0.35;
+    // Degrees turned in one tick that count as a full curve or a full change of slope.
+    private static final double FULL_BEND = 45.0;
+    // Friction of the knock where the track changes slope.
+    private static final double CREST_GRIND = 0.25;
+    // Speed in blocks per tick at which full friction throws one spark per wheel per tick.
+    private static final double GRIND_SPEED = 1.5;
+    // Speed in blocks per tick below which the wheels throw no sparks.
+    private static final double GRIND_MIN_SPEED = 0.15;
+    // Share of the wheel heat a still car keeps each tick, less the faster it moves, and the heat below which a wheel is cold.
+    private static final double HEAT_KEPT = 0.75;
+    private static final double HEAT_CUTOFF = 0.02;
+    // Where the wheels meet the rail, from the car origin.
+    private static final double WHEEL_SIDE = 0.55;
+    private static final double WHEEL_HEIGHT = 0.15;
+    private static final double WHEEL_END = 0.4;
+    // Speed sparks leave the wheel at, outward and upward.
+    private static final double SPARK_OUT = 0.5;
+    private static final double SPARK_UP = 0.49;
+    // Share of the car's own motion the sparks keep.
+    private static final double SPARK_CARRY = 0.75;
+    // Sparks each wheel on the left and right throws per tick.
+    private double leftHeat;
+    private double rightHeat;
+    // How hard the brakes sound, from 0 to 1.
+    private double brakeGrind;
+    // Speed the client saw last tick.
+    private float lastSpeed;
+
     @Override
     public void tick() {
         super.tick();
@@ -417,6 +454,7 @@ public class MetroCarEntity extends Entity {
             this.moveOrInterpolateTo(smoothedPos(), this.getYRot(), this.getXRot());
             this.getInterpolation().interpolate();
             emitSmoke();
+            emitSparks();
         }
         this.prevPathYaw = this.getPathYaw();
         this.prevPathPitch = this.getPathPitch();
@@ -435,6 +473,87 @@ public class MetroCarEntity extends Entity {
             0.0,
             CHIMNEY_SMOKE_RISE,
             0.0);
+    }
+
+    // Heats the wheels by how hard they grind on the rail this tick and throws sparks to match.
+    private void emitSparks() {
+        double speed = Math.max(this.lastSpeed, this.getSpeed());
+        double lost = Math.max(0.0, this.lastSpeed - this.getSpeed());
+        double braking = Math.min(1.0, lost * BRAKE_GRIND);
+        this.brakeGrind = Math.min(1.0, lost / FULL_BRAKE) * Math.min(1.0, this.getSpeed() / BRAKE_FADE_SPEED);
+        this.lastSpeed = this.getSpeed();
+        Vec3 motion = this.position().subtract(this.oldPosition());
+        double kept = HEAT_KEPT / (1.0 + motion.length());
+        this.leftHeat *= kept;
+        this.rightHeat *= kept;
+        if (speed >= GRIND_MIN_SPEED && motion.length() <= ARC_DISCONTINUITY) {
+            float turn = Mth.degreesDifference(this.prevPathYaw, this.getPathYaw());
+            double curve = Math.abs(turn) > 135.0f ? 0.0 : bend(turn) * CURVE_GRIND;
+            double shared = braking + slopeGrind();
+            double scale = speed / GRIND_SPEED;
+            this.leftHeat = Math.max(this.leftHeat, (shared + curve * (turn > 0.0f ? 1.0 : INNER_SHARE)) * scale);
+            this.rightHeat = Math.max(this.rightHeat, (shared + curve * (turn < 0.0f ? 1.0 : INNER_SHARE)) * scale);
+        }
+        spraySide(-1, this.leftHeat, motion);
+        spraySide(1, this.rightHeat, motion);
+    }
+
+    // Heat of the hottest wheels, in sparks per wheel per tick.
+    public double getGrindHeat() {
+        return Math.max(this.leftHeat, this.rightHeat);
+    }
+
+    // How hard the brakes sound, from 0 to 1, whatever the train's speed.
+    public double getBrakeGrind() {
+        return this.brakeGrind;
+    }
+
+    // Where the hottest wheels touch the rail.
+    public Vec3 getGrindPos() {
+        int side = Double.compare(this.rightHeat, this.leftHeat);
+        Vec3 across = Vec3.directionFromRotation(0.0f, this.getPathYaw() + 90.0f);
+        return this.position().add(across.scale(side * WHEEL_SIDE)).add(0.0, WHEEL_HEIGHT, 0.0);
+    }
+
+    // Share of a full bend that a change of angle in one tick makes.
+    private static double bend(float degrees) {
+        return Math.min(1.0, Math.abs(degrees) / FULL_BEND);
+    }
+
+    // Friction from the track changing slope, none along a steady climb or descent.
+    private double slopeGrind() {
+        return bend(this.getPathPitch() - this.prevPathPitch) * CREST_GRIND;
+    }
+
+    // Sprays sparks outward from the two wheels on one side, spread along the track covered this tick.
+    private void spraySide(int side, double heat, Vec3 motion) {
+        if (heat < HEAT_CUTOFF) {
+            return;
+        }
+        Vec3 ahead = Vec3.directionFromRotation(this.getPathPitch(), this.getPathYaw());
+        Vec3 across = Vec3.directionFromRotation(0.0f, this.getPathYaw() + 90.0f);
+        Vec3 up = across.cross(ahead);
+        Vec3 velocity = across.scale(side * SPARK_OUT)
+            .add(up.scale(SPARK_UP))
+            .add(motion.scale(SPARK_CARRY));
+        for (int end = -1; end <= 1; end += 2) {
+            Vec3 wheel = this.position()
+                .add(across.scale(side * WHEEL_SIDE))
+                .add(up.scale(WHEEL_HEIGHT))
+                .add(ahead.scale(end * WHEEL_END));
+            int sparks = Mth.floor(heat + this.random.nextDouble());
+            for (int i = 0; i < sparks; i++) {
+                Vec3 from = wheel.subtract(motion.scale(this.random.nextDouble()));
+                this.level().addParticle(
+                    ModParticles.WHEEL_SPARK,
+                    from.x,
+                    from.y,
+                    from.z,
+                    velocity.x,
+                    velocity.y,
+                    velocity.z);
+            }
+        }
     }
 
     // Clears the interpolator and orientation baseline when the arc jumps.
