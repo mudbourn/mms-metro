@@ -4,6 +4,7 @@
     "mms_metro:speed_bump",
     "mms_metro:junction_block",
     "mms_metro:circulation_block",
-    "mms_metro:station_map"
+    "mms_metro:station_map",
+    "mms_metro:spectral_veil"
   ]
 }

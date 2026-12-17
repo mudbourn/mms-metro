@@ -5,6 +5,7 @@ import info.mudbourn.mmsmetro.block.AdminStationBlock;
 import info.mudbourn.mmsmetro.block.CirculationBlock;
 import info.mudbourn.mmsmetro.block.JunctionBlock;
 import info.mudbourn.mmsmetro.block.SpeakerBlock;
+import info.mudbourn.mmsmetro.block.SpectralVeilBlock;
 import info.mudbourn.mmsmetro.block.SpeedBumpBlock;
 import info.mudbourn.mmsmetro.block.StationBlock;
 import info.mudbourn.mmsmetro.block.StationMapBlock;
@@ -36,23 +37,55 @@ public final class ModBlocks {
 
     public static Block STATION_MAP;
 
+    public static Block SPECTRAL_VEIL;
+
     public static void register() {
-        STATION = register("station_block", StationBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK));
-        ADMIN_STATION = register("admin_station", AdminStationBlock::new,
-            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
-        SPEAKER = register("speaker_block", SpeakerBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK));
-        SPEED_BUMP = register("speed_bump", SpeedBumpBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
-        JUNCTION = register("junction_block", JunctionBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE));
-        CIRCULATION = register("circulation_block", CirculationBlock::new,
-            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK));
+        STATION = register(
+            "station_block",
+            StationBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
+        );
+
+        ADMIN_STATION = register(
+            "admin_station",
+            AdminStationBlock::new,
+            operatorGear(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK))
+        );
+
+        SPEAKER = register(
+            "speaker_block",
+            SpeakerBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.NOTE_BLOCK)
+        );
+
+        SPEED_BUMP = register(
+            "speed_bump",
+            SpeedBumpBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)
+        );
+
+        JUNCTION = register(
+            "junction_block",
+            JunctionBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.SMOOTH_STONE)
+        );
+
+        CIRCULATION = register(
+            "circulation_block",
+            CirculationBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
+        );
+
         STATION_MAP = register(
             "station_map",
             StationMapBlock::new,
             BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK).noOcclusion()
+        );
+
+        SPECTRAL_VEIL = register(
+            "spectral_veil",
+            SpectralVeilBlock::new,
+            BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)
         );
     }
 

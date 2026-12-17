@@ -33,6 +33,9 @@ public final class MetroConfig {
     // Gap in blocks a train keeps behind the train ahead when held.
     public double headway = 30.0;
 
+    // Overworld height that the Nether roof lines up with when seen through a spectral veil.
+    public int veilHeight = 75;
+
     // Units version the speed fields are written in.
     private static final int CURRENT_UNITS = 2;
 
@@ -61,7 +64,7 @@ public final class MetroConfig {
     // Every settable key, for command autocomplete and validation.
     public static final java.util.List<String> KEYS = java.util.List.of(
         "maxSpeed", "acceleration", "carsPerTrain",
-        "dwellTicks", "headway");
+        "dwellTicks", "headway", "veilHeight");
 
     // Applies a value to a named field and saves, returning false for an unknown key or a bad value.
     public boolean set(String key, String value) {
@@ -72,6 +75,7 @@ public final class MetroConfig {
                 case "carsPerTrain" -> this.carsPerTrain = Integer.parseInt(value);
                 case "dwellTicks" -> this.dwellTicks = Integer.parseInt(value);
                 case "headway" -> this.headway = Double.parseDouble(value);
+                case "veilHeight" -> this.veilHeight = Integer.parseInt(value);
                 default -> {
                     return false;
                 }
@@ -89,7 +93,8 @@ public final class MetroConfig {
             + ", acceleration=" + acceleration + " s to 30 B/s"
             + ", carsPerTrain=" + carsPerTrain
             + ", dwellTicks=" + dwellTicks
-            + ", headway=" + headway;
+            + ", headway=" + headway
+            + ", veilHeight=" + veilHeight;
     }
 
     public static MetroConfig load() {

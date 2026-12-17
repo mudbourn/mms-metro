@@ -7,6 +7,7 @@ import info.mudbourn.mmsmetro.client.render.MetroCarEntityRenderer;
 import info.mudbourn.mmsmetro.client.render.PictureStore;
 import info.mudbourn.mmsmetro.client.render.StationMapLayout;
 import info.mudbourn.mmsmetro.client.render.StationMapRenderer;
+import info.mudbourn.mmsmetro.client.render.VeilRenderer;
 import info.mudbourn.mmsmetro.client.render.WheelSparkParticle;
 import info.mudbourn.mmsmetro.client.screen.BumpEditScreen;
 import info.mudbourn.mmsmetro.client.screen.CirculationEditScreen;
@@ -54,6 +55,7 @@ public class MmsMetroClient implements ClientModInitializer {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(StationMapLayout.ID, new StationMapLayout());
         PictureStore.register();
         JunctionRailModels.register();
+        VeilRenderer.register();
         PictureInPictureRendererRegistry.register(context -> new JunctionPreviewRenderer());
         HudElementRegistry.attachElementAfter(
             VanillaHudElements.HOTBAR,

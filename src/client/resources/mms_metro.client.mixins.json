@@ -12,6 +12,7 @@
     "HudMixin",
     "HumanoidModelMixin",
     "HumanoidRenderStateMixin",
+    "LevelRendererMixin",
     "LivingEntityRendererMixin",
     "SoundEngineAccessor",
     "SoundManagerAccessor"

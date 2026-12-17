@@ -7,6 +7,7 @@
   "block.mms_metro.junction_block": "Junction",
   "block.mms_metro.circulation_block": "Circulation Block",
   "block.mms_metro.station_map": "Station Map",
+  "block.mms_metro.spectral_veil": "Spectral Veil",
   "gui.mms_metro.you_are_here": "YOU ARE HERE",
   "subtitles.mms_metro.train_incoming": "Train approaching",
   "subtitles.mms_metro.arrival": "Train arriving",
@@ -45,5 +46,12 @@
   "item.mms_metro.rail_sensor": "Rail Sensor",
   "item.mms_metro.signal_emitter": "Signal Emitter",
   "item.mms_metro.routing_circuit": "Routing Circuit",
-  "item.mms_metro.processor": "Processor"
+  "item.mms_metro.processor": "Processor",
+  "item.mms_metro.field_generator": "Field Generator",
+  "message.mms_metro.veil_shows": "The veil shows %s",
+  "veil.mms_metro.overworld": "the Overworld",
+  "veil.mms_metro.nether": "the Nether",
+  "veil.mms_metro.end": "the End",
+  "veil.mms_metro.aerial_hell": "Aerial Hell",
+  "veil.mms_metro.dungeon": "the Dungeon"
 }

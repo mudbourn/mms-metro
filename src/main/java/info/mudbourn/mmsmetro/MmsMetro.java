@@ -13,10 +13,12 @@ import info.mudbourn.mmsmetro.registry.ModSounds;
 import info.mudbourn.mmsmetro.registry.ModTickets;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import info.mudbourn.mmsmetro.network.PictureNetworking;
+import info.mudbourn.mmsmetro.network.VeilNetworking;
 import info.mudbourn.mmsmetro.picture.Pictures;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.station.StationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.veil.VeilFeed;
 import info.mudbourn.mmsmetro.world.SpawnGuard;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -52,6 +54,8 @@ public class MmsMetro implements ModInitializer {
         Pictures.init();
         MetroNetworking.register();
         PictureNetworking.register();
+        VeilNetworking.register();
+        VeilFeed.register();
         if (FabricLoader.getInstance().isModLoaded("computercraft")) {
             MetroComputerCraft.register();
         }

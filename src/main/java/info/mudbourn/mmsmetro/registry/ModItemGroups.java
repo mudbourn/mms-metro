@@ -30,10 +30,12 @@ public final class ModItemGroups {
                 entries.accept(ModBlocks.JUNCTION);
                 entries.accept(ModBlocks.CIRCULATION);
                 entries.accept(ModBlocks.STATION_MAP);
+                entries.accept(ModBlocks.SPECTRAL_VEIL);
                 entries.accept(ModItems.RAIL_SENSOR);
                 entries.accept(ModItems.SIGNAL_EMITTER);
                 entries.accept(ModItems.PROCESSOR);
                 entries.accept(ModItems.ROUTING_CIRCUIT);
+                entries.accept(ModItems.FIELD_GENERATOR);
             })
             .build());
     }
