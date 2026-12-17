@@ -433,13 +433,18 @@ public final class Consist {
             + (stuckSeconds() > 0 ? " waiting " + stuckSeconds() + "s (" + this.waitReason + ")" : "");
     }
 
-    // Makes the head car the pilot furnace and, with a tail furnace, the last car one too, full and switched on when fuelled and empty and off otherwise.
     void installFurnace(boolean fuelled, boolean tailFurnace) {
         this.furnaces = true;
         this.tailFurnace = tailFurnace;
         this.gated = true;
         this.fuel = fuelled ? Fuel.CAP : 0;
         this.lit = fuelled;
+        this.flipped = !tailFurnace && startsThroughTerminus();
+    }
+
+    private boolean startsThroughTerminus() {
+        List<PathStation> stations = this.path.stations();
+        return !stations.isEmpty() && stations.get(0).through();
     }
 
     // True when the train was paid for in survival.
@@ -553,7 +558,6 @@ public final class Consist {
         }
     }
 
-    // Removes the car at an index, closing the gap, and returns true when no cars remain.
     boolean removeCar(int index) {
         if (index < 0 || index >= this.carCount) {
             return this.carCount == 0;
@@ -573,6 +577,9 @@ public final class Consist {
         }
         if (index == 0) {
             this.headArc = Math.max(0.0, this.headArc - CAR_SPACING);
+        }
+        if (this.phase == Phase.RUNNING) {
+            this.nextStationIndex = firstStationAhead(this.headArc);
         }
         return this.carCount == 0;
     }
@@ -711,7 +718,7 @@ public final class Consist {
     private int stationIndexAt(double arc) {
         List<PathStation> stations = this.path.stations();
         for (int i = 0; i < stations.size(); i++) {
-            if (Math.abs(stations.get(i).arc() - arc) <= STATION_REACH) {
+            if (Math.abs(stopArc(this.path, stations.get(i)) - arc) <= STATION_REACH) {
                 return i;
             }
         }
@@ -742,7 +749,7 @@ public final class Consist {
         boolean wrap = wrappedTarget();
         double stationArc = wrap
             ? Double.POSITIVE_INFINITY
-            : (target != null ? target.arc() : len);
+            : (target != null ? stopArc(this.path, target) : len);
 
         double blockerArc;
         double junctionArc;
@@ -1268,14 +1275,15 @@ public final class Consist {
         return true;
     }
 
-    // True when another train running toward the given terminus is close enough to be waiting at or nearing its junction.
     private boolean trainInbound(PathStation terminus) {
         for (Consist other : this.state.trains()) {
             if (other == this || other.phase != Phase.RUNNING) {
                 continue;
             }
             PathStation next = other.nextStation();
-            if (next != null && next.name().equalsIgnoreCase(terminus.name())
+            if (next != null
+                    && !next.through()
+                    && next.name().equalsIgnoreCase(terminus.name())
                     && Math.abs(next.arc() - other.headArc) <= INBOUND_REACH) {
                 return true;
             }
@@ -1826,7 +1834,7 @@ public final class Consist {
     private int firstStationAtOrAfter(double arc) {
         List<PathStation> stations = this.path.stations();
         for (int i = 0; i < stations.size(); i++) {
-            if (stations.get(i).arc() >= arc - 1.0e-3) {
+            if (stopArc(this.path, stations.get(i)) >= arc - 1.0e-3) {
                 return i;
             }
         }
@@ -1836,15 +1844,14 @@ public final class Consist {
     private int firstStationAhead(double arc) {
         List<PathStation> stations = this.path.stations();
         for (int i = 0; i < stations.size(); i++) {
-            if (stations.get(i).arc() > arc + 1.0e-3) {
+            if (stopArc(this.path, stations.get(i)) > arc + 1.0e-3) {
                 return i;
             }
         }
         return stations.size();
     }
 
-    // One predicted call at a station: ticks from now until arrival, the direction shown then, the terminal it runs to, and whether the train is already there.
-    public record Visit(double ticks, String direction, String terminal, boolean atPlatform) {
+    public record Visit(double ticks, String direction, String terminal, boolean terminates, boolean atPlatform) {
     }
 
     // Predicts the next calls at a station block by walking the route, timing each run from stop to stop with acceleration and braking, and counting dwells, loop laps and turn-arounds onto baked reverse paths.
@@ -1860,14 +1867,19 @@ public final class Consist {
         PathStation here = nextStation();
         if (this.phase == Phase.DWELLING && here != null) {
             if (here.pos().equals(stationPos)) {
-                visits.add(new Visit(0.0, label, terminalFrom(walk, here, 1), true));
+                visits.add(new Visit(
+                    0.0,
+                    label,
+                    terminalFrom(walk, here, 1),
+                    here.terminus(),
+                    true));
             }
             ticks = ticksUntilDeparture();
             startSpeed = 0.0;
             if (!here.direction().isEmpty()) {
                 label = here.direction();
             }
-            x = here.arc();
+            x = stopArc(walk, here);
             if (here.terminus()) {
                 RailPath turned = turnedPath(walk, x);
                 if (turned != null) {
@@ -1907,12 +1919,17 @@ public final class Consist {
                 }
                 continue;
             }
-            ticks += runTicks(run + Math.abs(stop.arc() - x), startSpeed);
+            ticks += runTicks(run + Math.abs(stopArc(walk, stop) - x), startSpeed);
             run = 0.0;
             startSpeed = 0.0;
-            x = stop.arc();
+            x = stopArc(walk, stop);
             if (stop.pos().equals(stationPos)) {
-                visits.add(new Visit(ticks, label, terminalFrom(walk, stop, dir), false));
+                visits.add(new Visit(
+                    ticks,
+                    label,
+                    terminalFrom(walk, stop, dir),
+                    stop.terminus(),
+                    false));
             }
             ticks += (stop.dwellTicks() > 0 ? stop.dwellTicks() : this.config.dwellTicks) + DEPART_DELAY_TICKS;
             if (!stop.direction().isEmpty()) {
@@ -1954,34 +1971,41 @@ public final class Consist {
         return turn == null || this.state == null ? null : this.state.bakedPath(turn.key());
     }
 
-    // Head arc a train starts from after turning onto a path, matching reverse().
     private double turnStartArc(RailPath next) {
-        return Math.min((this.carCount - 1) * CAR_SPACING, next.length());
+        return Math.min(leadToTail(), next.length());
     }
 
-    // Name of the stop a train leaving a station runs to: the first terminus beyond it, else the farthest stop that way, else the station itself.
-    private static String terminalFrom(RailPath walk, PathStation from, int dir) {
+    private double leadToTail() {
+        return (this.carCount - 1) * CAR_SPACING;
+    }
+
+    private double stopArc(RailPath on, PathStation station) {
+        return on.stopArc(station, leadToTail());
+    }
+
+    private String terminalFrom(RailPath walk, PathStation from, int dir) {
         PathStation end = from;
-        double x = from.arc();
+        double x = stopArc(walk, from);
         PathStation stop = nextStopFrom(walk, x, dir);
         while (stop != null) {
             end = stop;
             if (stop.terminus()) {
                 break;
             }
-            x = stop.arc();
+            x = stopArc(walk, stop);
             stop = nextStopFrom(walk, x, dir);
         }
         return end.name();
     }
 
-    // Nearest station strictly beyond an arc in a travel direction, or null when none lies that way.
-    private static PathStation nextStopFrom(RailPath walk, double x, int dir) {
+    private PathStation nextStopFrom(RailPath walk, double x, int dir) {
         PathStation best = null;
+        double bestGap = Double.MAX_VALUE;
         for (PathStation station : walk.stations()) {
-            boolean ahead = dir > 0 ? station.arc() > x + 1.0e-3 : station.arc() < x - 1.0e-3;
-            if (ahead && (best == null || Math.abs(station.arc() - x) < Math.abs(best.arc() - x))) {
+            double gap = (stopArc(walk, station) - x) * dir;
+            if (gap > 1.0e-3 && gap < bestGap) {
                 best = station;
+                bestGap = gap;
             }
         }
         return best;
@@ -2009,11 +2033,10 @@ public final class Consist {
         return new String[]{first, second};
     }
 
-    // True when a stop is the station the train just left, still within reach of the head.
     private boolean justServed(PathStation station) {
         return this.lastServed != null
             && station.pos().equals(this.lastServed)
-            && Math.abs(station.arc() - this.headArc) <= SERVED_REACH;
+            && Math.abs(stopArc(this.path, station) - this.headArc) <= SERVED_REACH;
     }
 
     private PathStation nextStation() {

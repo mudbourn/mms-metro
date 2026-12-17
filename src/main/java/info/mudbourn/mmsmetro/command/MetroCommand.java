@@ -8,6 +8,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.entity.CirculationBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
+import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.config.MetroConfig;
 import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
@@ -149,11 +150,7 @@ public final class MetroCommand {
                     .executes(context -> applyStation(context.getSource(), station ->
                         station.setDwellTicks(IntegerArgumentType.getInteger(context, "ticks")),
                         "dwell"))))
-            .then(Commands.literal("terminus")
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                    .executes(context -> applyStation(context.getSource(), station ->
-                        station.setTerminus(BoolArgumentType.getBool(context, "value")),
-                        "terminus"))))
+            .then(buildTerminusTree())
             .then(Commands.literal("hub")
                 .then(Commands.argument("value", BoolArgumentType.bool())
                     .executes(context -> applyStation(context.getSource(), station ->
@@ -161,7 +158,39 @@ public final class MetroCommand {
                         "hub"))));
     }
 
-    // A text station field taking the remainder of the command line.
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildTerminusTree() {
+        com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> tree = Commands.literal("terminus")
+            .then(Commands.literal("no")
+                .executes(context -> applyStation(
+                    context.getSource(),
+                    station -> station.setTerminus(TerminusMode.NONE, station.getTurnedHeading()),
+                    "terminus")))
+            .then(Commands.literal("turnback")
+                .executes(context -> applyStation(
+                    context.getSource(),
+                    station -> station.setTerminus(TerminusMode.TURNBACK, station.getTurnedHeading()),
+                    "terminus")));
+        for (Direction heading : Direction.Plane.HORIZONTAL) {
+            tree.then(Commands.literal(heading.getName() + "bound")
+                .executes(context -> turnHeading(context.getSource(), heading)));
+        }
+        return tree;
+    }
+
+    private static int turnHeading(CommandSourceStack source, Direction heading) {
+        StationBlockEntity station = targetedStation(source);
+        if (station != null && !ConsistManager.headingsAt(source.getLevel(), station.getBlockPos()).contains(heading)) {
+            source.sendFailure(MetroAlerts.line(
+                MetroAlerts.Tag.ERROR,
+                "No train runs " + heading.getName() + "bound on this station's rail."));
+            return 0;
+        }
+        return applyStation(
+            source,
+            target -> target.setTerminus(TerminusMode.ONE_WAY, heading),
+            "terminus");
+    }
+
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> stringField(
             String name, java.util.function.BiConsumer<StationBlockEntity, String> setter) {
         return Commands.literal(name)
@@ -349,14 +378,19 @@ public final class MetroCommand {
             + ", next=" + s.getNextStation()
             + ", exit=" + s.getExitDirection()
             + ", dwell=" + s.getDwellTicks()
-            + ", terminus=" + s.isTerminus()
+            + ", terminus=" + terminusInfo(s)
             + ", hub=" + s.isHub()
             + ", transfer=" + s.getTransferLine();
         source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, GlobalPos.of(source.getLevel().dimension(), s.getBlockPos()), info), false);
         return 1;
     }
 
-    // The station block under the player's crosshair, or null if none is there.
+    private static String terminusInfo(StationBlockEntity station) {
+        return station.getTerminusMode() == TerminusMode.ONE_WAY
+            ? station.getTurnedHeading().getName() + "bound"
+            : station.getTerminusMode().label();
+    }
+
     private static StationBlockEntity targetedStation(CommandSourceStack source) {
         ServerPlayer player = source.getPlayer();
         if (player == null) {

@@ -3,12 +3,12 @@ package info.mudbourn.mmsmetro.path;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 
-// A station stop resolved onto the path with its editable identity and its speaker position (null when none).
 public record PathStation(
     double arc,
     int dwellTicks,
     BlockPos pos,
     boolean terminus,
+    boolean through,
     String name,
     String line,
     String direction,
@@ -25,6 +25,7 @@ public record PathStation(
         nbt.putInt("Dwell", this.dwellTicks);
         nbt.putLong("Pos", this.pos.asLong());
         nbt.putBoolean("Terminus", this.terminus);
+        nbt.putBoolean("Through", this.through);
         nbt.putString("Name", this.name);
         nbt.putString("Line", this.line);
         nbt.putString("Direction", this.direction);
@@ -45,6 +46,7 @@ public record PathStation(
             nbt.getIntOr("Dwell", 0),
             BlockPos.of(nbt.getLongOr("Pos", 0L)),
             nbt.getBooleanOr("Terminus", false),
+            nbt.getBooleanOr("Through", false),
             nbt.getStringOr("Name", ""),
             nbt.getStringOr("Line", ""),
             nbt.getStringOr("Direction", ""),

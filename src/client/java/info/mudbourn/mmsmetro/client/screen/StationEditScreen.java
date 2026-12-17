@@ -1,14 +1,20 @@
 package info.mudbourn.mmsmetro.client.screen;
 
+import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.DyeColor;
+
+import java.util.ArrayList;
+import java.util.List;
 
 // The station editor: one field per station property, applied all at once when Done is pressed.
 public class StationEditScreen extends Screen {
@@ -16,6 +22,11 @@ public class StationEditScreen extends Screen {
     private static final int FIELD_WIDTH = 220;
     private static final int FIELD_HEIGHT = 18;
     private static final int ROW_SPACING = 30;
+    private static final int HUB_WIDTH = 64;
+    private static final int TERMINUS_WIDTH = FIELD_WIDTH - HUB_WIDTH - 8;
+
+    private record TerminusChoice(TerminusMode mode, Direction heading) {
+    }
 
     private final MetroNetworking.OpenStationScreen data;
 
@@ -27,16 +38,15 @@ public class StationEditScreen extends Screen {
     private EditBox transferField;
     private EditBox dwellField;
     private boolean hub;
-    private boolean terminus;
+    private TerminusChoice terminus;
     private Button hubButton;
-    private Button terminusButton;
     private DyeColor lineColor = DyeColor.WHITE;
 
     public StationEditScreen(MetroNetworking.OpenStationScreen data) {
         super(Component.literal("Edit Station"));
         this.data = data;
         this.hub = data.hub();
-        this.terminus = data.terminus();
+        this.terminus = choice(data.terminus(), data.turnedHeading());
     }
 
     @Override
@@ -73,16 +83,21 @@ public class StationEditScreen extends Screen {
         this.hubButton = Button.builder(hubMessage(), b -> {
             this.hub = !this.hub;
             b.setMessage(hubMessage());
-        }).bounds(rightX, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
+        }).bounds(rightX, toggleY, HUB_WIDTH, FIELD_HEIGHT).build();
         this.addRenderableWidget(this.hubButton);
 
-        this.terminusButton = Button.builder(terminusMessage(), b -> {
-            this.terminus = !this.terminus;
-            b.setMessage(terminusMessage());
-        }).bounds(rightX + FIELD_WIDTH / 2 + 4, toggleY, FIELD_WIDTH / 2 - 4, FIELD_HEIGHT).build();
-        this.addRenderableWidget(this.terminusButton);
+        this.addRenderableWidget(CycleButton.builder(StationEditScreen::terminusMessage, this.terminus)
+            .withValues(terminusChoices())
+            .withTooltip(choice -> Tooltip.create(terminusHelp(choice)))
+            .displayOnlyValue()
+            .create(
+                rightX + FIELD_WIDTH - TERMINUS_WIDTH,
+                toggleY,
+                TERMINUS_WIDTH,
+                FIELD_HEIGHT,
+                Component.literal("Terminus"),
+                (button, value) -> this.terminus = value));
 
-        // Full-width line-colour dropdown spanning both columns.
         this.lineColor = DyeColor.byName(this.data.color(), DyeColor.WHITE);
         int colorY = top + ROW_SPACING * 4;
         this.addRenderableWidget(CycleButton.builder(
@@ -143,8 +158,38 @@ public class StationEditScreen extends Screen {
         return Component.literal("Hub: " + (this.hub ? "yes" : "no"));
     }
 
-    private Component terminusMessage() {
-        return Component.literal("Terminus: " + (this.terminus ? "yes" : "no"));
+    private static TerminusChoice choice(TerminusMode mode, Direction heading) {
+        return new TerminusChoice(mode, mode == TerminusMode.ONE_WAY ? heading : null);
+    }
+
+    private List<TerminusChoice> terminusChoices() {
+        List<TerminusChoice> choices = new ArrayList<>();
+        choices.add(choice(TerminusMode.NONE, null));
+        for (Direction heading : this.data.headings()) {
+            choices.add(choice(TerminusMode.ONE_WAY, heading));
+        }
+        choices.add(choice(TerminusMode.TURNBACK, null));
+        if (!choices.contains(this.terminus)) {
+            choices.add(this.terminus);
+        }
+        return choices;
+    }
+
+    private static Component terminusMessage(TerminusChoice choice) {
+        return Component.literal(switch (choice.mode()) {
+            case NONE -> "Terminus: no";
+            case ONE_WAY -> "Terminus: " + choice.heading().getName() + "bound";
+            case TURNBACK -> "Turnback";
+        });
+    }
+
+    private static Component terminusHelp(TerminusChoice choice) {
+        return Component.literal(switch (choice.mode()) {
+            case NONE -> "Trains stop here and carry on.";
+            case ONE_WAY -> "Trains heading " + choice.heading().getName()
+                + " turn around here. Trains heading the other way pull fully past this block, stop and carry on.";
+            case TURNBACK -> "Trains from both directions turn around here.";
+        });
     }
 
     private void save() {
@@ -154,10 +199,22 @@ public class StationEditScreen extends Screen {
         } catch (NumberFormatException e) {
             dwell = this.data.dwell();
         }
-        ClientPlayNetworking.send(new MetroNetworking.StationEdit(this.data.pos(),
-            this.nameField.getValue(), this.lineField.getValue(), this.lineColor.getName(), this.direction,
-            this.nextField.getValue(), this.exitField.getValue(), this.transferField.getValue(),
-            this.hub, this.terminus, dwell));
+        Direction heading = this.terminus.heading() == null
+            ? this.data.turnedHeading()
+            : this.terminus.heading();
+        ClientPlayNetworking.send(new MetroNetworking.StationEdit(
+            this.data.pos(),
+            this.nameField.getValue(),
+            this.lineField.getValue(),
+            this.lineColor.getName(),
+            this.direction,
+            this.nextField.getValue(),
+            this.exitField.getValue(),
+            this.transferField.getValue(),
+            this.hub,
+            this.terminus.mode(),
+            heading,
+            dwell));
         this.onClose();
     }
 

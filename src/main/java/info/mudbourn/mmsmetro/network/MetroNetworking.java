@@ -8,11 +8,13 @@ import info.mudbourn.mmsmetro.block.entity.JunctionBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.JunctionType;
 import info.mudbourn.mmsmetro.block.entity.SpeedBumpBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
+import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import info.mudbourn.mmsmetro.train.Dispatcher;
 import info.mudbourn.mmsmetro.train.MetroState;
+import io.netty.buffer.ByteBuf;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.Commands;
@@ -21,6 +23,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -28,19 +31,35 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.List;
+
 // The station and speed-bump editor packets: the server opens an editor, the client sends back edited values, and the server validates and applies them to the block the player looks at.
 public final class MetroNetworking {
 
     // Squared reach a player must be within to edit a block, so a spoofed packet cannot reach across the world (a little past normal reach).
     private static final double EDIT_REACH_SQ = 8.0 * 8.0;
 
+    private static final StreamCodec<ByteBuf, List<Direction>> HEADINGS_CODEC =
+        Direction.STREAM_CODEC.apply(ByteBufCodecs.list(4));
+
     private MetroNetworking() {
     }
 
-    // Server->client: open the station editor pre-filled with current values.
-    public record OpenStationScreen(BlockPos pos, String name, String line, String color, String direction,
-                                    String next, String exit, String transfer,
-                                    boolean hub, boolean terminus, int dwell) implements CustomPacketPayload {
+    public record OpenStationScreen(
+        BlockPos pos,
+        String name,
+        String line,
+        String color,
+        String direction,
+        String next,
+        String exit,
+        String transfer,
+        boolean hub,
+        TerminusMode terminus,
+        Direction turnedHeading,
+        List<Direction> headings,
+        int dwell) implements CustomPacketPayload {
+
         public static final Type<OpenStationScreen> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_station"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OpenStationScreen> CODEC = StreamCodec.ofMember(
@@ -54,12 +73,25 @@ public final class MetroNetworking {
                 buf.writeUtf(v.exit);
                 buf.writeUtf(v.transfer);
                 buf.writeBoolean(v.hub);
-                buf.writeBoolean(v.terminus);
+                buf.writeEnum(v.terminus);
+                buf.writeEnum(v.turnedHeading);
+                HEADINGS_CODEC.encode(buf, v.headings);
                 buf.writeVarInt(v.dwell);
             },
-            buf -> new OpenStationScreen(buf.readBlockPos(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                buf.readBoolean(), buf.readBoolean(), buf.readVarInt()));
+            buf -> new OpenStationScreen(
+                buf.readBlockPos(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readBoolean(),
+                buf.readEnum(TerminusMode.class),
+                buf.readEnum(Direction.class),
+                HEADINGS_CODEC.decode(buf),
+                buf.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -67,10 +99,20 @@ public final class MetroNetworking {
         }
     }
 
-    // Client->server: apply the edited station values.
-    public record StationEdit(BlockPos pos, String name, String line, String color, String direction,
-                              String next, String exit, String transfer,
-                              boolean hub, boolean terminus, int dwell) implements CustomPacketPayload {
+    public record StationEdit(
+        BlockPos pos,
+        String name,
+        String line,
+        String color,
+        String direction,
+        String next,
+        String exit,
+        String transfer,
+        boolean hub,
+        TerminusMode terminus,
+        Direction turnedHeading,
+        int dwell) implements CustomPacketPayload {
+
         public static final Type<StationEdit> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "station_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf, StationEdit> CODEC = StreamCodec.ofMember(
@@ -84,12 +126,23 @@ public final class MetroNetworking {
                 buf.writeUtf(v.exit);
                 buf.writeUtf(v.transfer);
                 buf.writeBoolean(v.hub);
-                buf.writeBoolean(v.terminus);
+                buf.writeEnum(v.terminus);
+                buf.writeEnum(v.turnedHeading);
                 buf.writeVarInt(v.dwell);
             },
-            buf -> new StationEdit(buf.readBlockPos(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                buf.readUtf(), buf.readUtf(), buf.readUtf(), buf.readUtf(),
-                buf.readBoolean(), buf.readBoolean(), buf.readVarInt()));
+            buf -> new StationEdit(
+                buf.readBlockPos(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readUtf(),
+                buf.readBoolean(),
+                buf.readEnum(TerminusMode.class),
+                buf.readEnum(Direction.class),
+                buf.readVarInt()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -291,12 +344,21 @@ public final class MetroNetworking {
         });
     }
 
-    // Sends the station editor to a player looking at a station block.
     public static void openStation(ServerPlayer player, BlockPos pos, StationBlockEntity station) {
-        ServerPlayNetworking.send(player, new OpenStationScreen(pos,
-            station.getStationName(), station.getLineName(), station.getLineColor(), station.getLineDirection(),
-            station.getNextStation(), station.getExitDirection(), station.getTransferLine(),
-            station.isHub(), station.isTerminus(), station.getDwellTicks()));
+        ServerPlayNetworking.send(player, new OpenStationScreen(
+            pos,
+            station.getStationName(),
+            station.getLineName(),
+            station.getLineColor(),
+            station.getLineDirection(),
+            station.getNextStation(),
+            station.getExitDirection(),
+            station.getTransferLine(),
+            station.isHub(),
+            station.getTerminusMode(),
+            station.getTurnedHeading(),
+            ConsistManager.headingsAt(player.level(), pos),
+            station.getDwellTicks()));
     }
 
     // Sends the speed-bump editor to a player looking at a bump block, with the reachable stops' tether keys for the dropdown.
@@ -349,7 +411,7 @@ public final class MetroNetworking {
 
     private static void applyStation(ServerPlayer player, StationEdit edit) {
         ServerLevel world = player.level();
-        if (!canEdit(player, edit.pos())) {
+        if (!canEdit(player, edit.pos()) || !edit.turnedHeading().getAxis().isHorizontal()) {
             return;
         }
         if (world.getBlockEntity(edit.pos()) instanceof StationBlockEntity station) {
@@ -361,7 +423,7 @@ public final class MetroNetworking {
             station.setExitDirection(edit.exit());
             station.setTransferLine(edit.transfer());
             station.setHub(edit.hub());
-            station.setTerminus(edit.terminus());
+            station.setTerminus(edit.terminus(), edit.turnedHeading());
             station.setDwellTicks(Math.max(0, edit.dwell()));
             MetroState.markPathsDirty(world, edit.pos());
         }

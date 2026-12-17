@@ -1,7 +1,10 @@
 package info.mudbourn.mmsmetro.block.entity;
 
+import info.mudbourn.mmsmetro.block.FacingMarkerBlock;
 import info.mudbourn.mmsmetro.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -33,8 +36,7 @@ public class StationBlockEntity extends BlockEntity {
 
     private int dwellTicks = 100;
 
-    // When true, a train that stops here turns around instead of continuing; the station's command that steers the train's direction.
-    private boolean terminus = false;
+    private TerminusMode terminusMode = TerminusMode.NONE;
 
     public StationBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.STATION, pos, state);
@@ -87,11 +89,23 @@ public class StationBlockEntity extends BlockEntity {
     }
 
     public boolean isTerminus() {
-        return this.terminus;
+        return this.terminusMode != TerminusMode.NONE;
     }
 
-    public void setTerminus(boolean value) {
-        this.terminus = value;
+    public TerminusMode getTerminusMode() {
+        return this.terminusMode;
+    }
+
+    public Direction getTurnedHeading() {
+        return this.getBlockState().getValue(FacingMarkerBlock.FACING);
+    }
+
+    public void setTerminus(TerminusMode mode, Direction turnedHeading) {
+        this.terminusMode = mode;
+        if (mode == TerminusMode.ONE_WAY && turnedHeading != getTurnedHeading()) {
+            BlockState state = this.getBlockState().setValue(FacingMarkerBlock.FACING, turnedHeading);
+            this.level.setBlock(this.worldPosition, state, Block.UPDATE_CLIENTS);
+        }
         this.setChanged();
     }
 
@@ -143,7 +157,9 @@ public class StationBlockEntity extends BlockEntity {
         this.hub = view.getBooleanOr("Hub", false);
         this.transferLine = view.getStringOr("TransferLine", "");
         this.dwellTicks = view.getIntOr("DwellTicks", 100);
-        this.terminus = view.getBooleanOr("Terminus", false);
+        this.terminusMode = view.getString("TerminusMode")
+            .map(TerminusMode::byName)
+            .orElse(view.getBooleanOr("Terminus", false) ? TerminusMode.TURNBACK : TerminusMode.NONE);
     }
 
     @Override
@@ -158,6 +174,6 @@ public class StationBlockEntity extends BlockEntity {
         view.putBoolean("Hub", this.hub);
         view.putString("TransferLine", this.transferLine);
         view.putInt("DwellTicks", this.dwellTicks);
-        view.putBoolean("Terminus", this.terminus);
+        view.putString("TerminusMode", this.terminusMode.name());
     }
 }

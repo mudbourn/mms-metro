@@ -146,7 +146,6 @@ local function upperSeconds(seconds)
   return math.max(step, math.ceil(seconds * CONFIG.etaPadding / step) * step)
 end
 
--- Live station settings and arrivals, or nil when there is no station or the read failed
 local function readStation(station)
   if not station then
     return nil, nil
@@ -156,6 +155,7 @@ local function readStation(station)
     return nil, nil
   end
   local okArr, arrivals = pcall(station.getArrivals)
+  local nextTrain = okArr and arrivals[1]
   return {
     station = info.name,
     line = info.line,
@@ -163,7 +163,7 @@ local function readStation(station)
     direction = info.direction,
     transferLine = info.hub and info.transferLine or "",
     exitSide = info.exitSide,
-    terminus = info.terminus,
+    terminus = info.terminus and not (nextTrain and not nextTrain.terminates),
     position = info.position,
   }, okArr and arrivals or nil
 end

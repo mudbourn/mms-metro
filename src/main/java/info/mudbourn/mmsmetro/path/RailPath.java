@@ -5,6 +5,7 @@ import info.mudbourn.mmsmetro.block.entity.JunctionBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.SpeakerBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.SpeedBumpBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
+import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -353,15 +354,25 @@ public final class RailPath {
             && (early.arc() - this.loopStartArc) + (this.length - late.arc()) <= PASS_GAP));
     }
 
-    // Rebuilds the station and bump lists from raw marks; arc positions come from the fixed cumulative table.
     private void resolveMarks(List<StationMark> marks, List<BumpMark> bumpMarks) {
         this.stations.clear();
         for (StationMark mark : marks) {
             if (mark.nodeIndex < this.cumulative.length) {
                 this.stations.add(new PathStation(
-                    this.cumulative[mark.nodeIndex], mark.dwellTicks, mark.pos, mark.terminus,
-                    mark.name, mark.line, mark.direction, mark.nextStation,
-                    mark.exitDirection, mark.hub, mark.transferLine, mark.lineColor, mark.speaker));
+                    this.cumulative[mark.nodeIndex],
+                    mark.dwellTicks,
+                    mark.pos,
+                    mark.terminus,
+                    mark.through,
+                    mark.name,
+                    mark.line,
+                    mark.direction,
+                    mark.nextStation,
+                    mark.exitDirection,
+                    mark.hub,
+                    mark.transferLine,
+                    mark.lineColor,
+                    mark.speaker));
             }
         }
         this.stations.sort((a, b) -> Double.compare(a.arc(), b.arc()));
@@ -407,11 +418,27 @@ public final class RailPath {
         return keys;
     }
 
-    // A station found at a node, before arc-lengths are known.
-    private record StationMark(int nodeIndex, int dwellTicks, BlockPos pos, boolean terminus,
-                              String name, String line, String direction,
-                              String nextStation, String exitDirection, boolean hub,
-                              String transferLine, String lineColor, BlockPos speaker) {
+    public double stopArc(PathStation station, double trainLength) {
+        return station.through()
+            ? Math.min(station.arc() + trainLength, this.length)
+            : station.arc();
+    }
+
+    private record StationMark(
+        int nodeIndex,
+        int dwellTicks,
+        BlockPos pos,
+        boolean terminus,
+        boolean through,
+        String name,
+        String line,
+        String direction,
+        String nextStation,
+        String exitDirection,
+        boolean hub,
+        String transferLine,
+        String lineColor,
+        BlockPos speaker) {
     }
 
     // A speed bump found at a node, before arc-lengths are known.
@@ -723,7 +750,6 @@ public final class RailPath {
         return walk.loaded(node) && walk.world.getBlockEntity(node.below()) instanceof JunctionBlockEntity;
     }
 
-    // Carries over the old path's stations and bumps that sit in chunks the walk could not scan, on nodes the walk still shares with it.
     private static void keepUnseenMarks(Walk walk, RailPath old, List<BlockPos> nodes,
                                         List<StationMark> outStations, List<BumpMark> outBumps) {
         for (PathStation station : old.stations) {
@@ -731,9 +757,21 @@ public final class RailPath {
             if (index < 0 || walk.isLoaded(station.pos())) {
                 continue;
             }
-            outStations.add(new StationMark(index, station.dwellTicks(), station.pos(), station.terminus(),
-                station.name(), station.line(), station.direction(), station.nextStation(),
-                station.exitDirection(), station.hub(), station.transferLine(), station.lineColor(), station.speaker()));
+            outStations.add(new StationMark(
+                index,
+                station.dwellTicks(),
+                station.pos(),
+                station.terminus(),
+                station.through(),
+                station.name(),
+                station.line(),
+                station.direction(),
+                station.nextStation(),
+                station.exitDirection(),
+                station.hub(),
+                station.transferLine(),
+                station.lineColor(),
+                station.speaker()));
         }
         for (PathBump bump : old.bumps) {
             int index = sharedIndex(old, nodes, bump.arc());
@@ -801,7 +839,7 @@ public final class RailPath {
 
         for (MarkerHits marker : stationHits) {
             for (int nodeIndex : nearestPerPass(marker.hits)) {
-                outStations.add(readStationMark(walk, marker.pos, nodeIndex));
+                outStations.add(readStationMark(walk, nodes, marker.pos, nodeIndex));
             }
         }
         for (MarkerHits marker : bumpHits) {
@@ -901,11 +939,18 @@ public final class RailPath {
         return result;
     }
 
-    // Reads a station block's settings and nearest speaker into a mark bound to its nearest node.
-    private static StationMark readStationMark(Walk walk, BlockPos best, int nodeIndex) {
+    private static boolean runsToward(List<BlockPos> nodes, int nodeIndex, Direction heading) {
+        BlockPos before = nodes.get(Math.max(0, nodeIndex - 1));
+        BlockPos after = nodes.get(Math.min(nodes.size() - 1, nodeIndex + 1));
+        BlockPos run = after.subtract(before);
+        return run.getX() * heading.getStepX() + run.getZ() * heading.getStepZ() > 0;
+    }
+
+    private static StationMark readStationMark(Walk walk, List<BlockPos> nodes, BlockPos best, int nodeIndex) {
         Level world = walk.world;
         int dwell = 100;
         boolean terminus = false;
+        boolean through = false;
         String name = "";
         String line = "";
         String direction = "";
@@ -917,7 +962,9 @@ public final class RailPath {
         BlockEntity be = world.getBlockEntity(best);
         if (be instanceof StationBlockEntity station) {
             dwell = station.getDwellTicks();
-            terminus = station.isTerminus();
+            through = station.getTerminusMode() == TerminusMode.ONE_WAY
+                && !runsToward(nodes, nodeIndex, station.getTurnedHeading());
+            terminus = station.isTerminus() && !through;
             name = station.getStationName();
             line = station.getLineName();
             direction = station.getLineDirection();
@@ -930,8 +977,21 @@ public final class RailPath {
         BlockPos speaker = walk.boxLoaded(best, SPEAKER_SEARCH_RADIUS)
             ? BlockEntityScan.nearest(world, best, SPEAKER_SEARCH_RADIUS, SpeakerBlockEntity.class)
             : null;
-        return new StationMark(nodeIndex, dwell, best, terminus,
-            name, line, direction, nextStation, exitDirection, hub, transferLine, lineColor, speaker);
+        return new StationMark(
+            nodeIndex,
+            dwell,
+            best,
+            terminus,
+            through,
+            name,
+            line,
+            direction,
+            nextStation,
+            exitDirection,
+            hub,
+            transferLine,
+            lineColor,
+            speaker);
     }
 
     // A station marker may sit one block out horizontally and two below to two above a rail node.

@@ -34,9 +34,14 @@ record RoundTrip(List<Leg> legs, List<Leg> cycle) {
             return name;
         }
 
-        // Spots legacy circulation counts in this direction: the terminal and the stops short of the far terminus.
         int spots() {
-            return Circulation.seedArcs(this.from, stops()).size();
+            int count = 1;
+            for (PathStation stop : stops()) {
+                if (!stop.terminus()) {
+                    count++;
+                }
+            }
+            return count;
         }
 
         double length() {

@@ -3,6 +3,7 @@ package info.mudbourn.mmsmetro.train;
 import info.mudbourn.mmsmetro.util.MetroAlerts;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
+import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.config.MetroConfig;
 import info.mudbourn.mmsmetro.entity.MetroCarEntity;
 import info.mudbourn.mmsmetro.item.MetroSpawnerItem;
@@ -288,7 +289,7 @@ public final class ConsistManager {
         if (stops.isEmpty()) {
             return null;
         }
-        return new Circulation.Launcher(path, Circulation.seedArcs(headArc, stops));
+        return new Circulation.Launcher(path, Circulation.seedArcs(path, headArc, stops));
     }
 
     // The two ends of a line: the start terminal and the opposite terminal.
@@ -317,7 +318,13 @@ public final class ConsistManager {
         return new BlockPos[]{start, opposite};
     }
 
-    // The rail serving a station block, searched in the small neighborhood the path walker binds stations within.
+    public static List<Direction> headingsAt(ServerLevel world, BlockPos station) {
+        BlockPos rail = railNearStation(world, station);
+        return rail == null
+            ? Direction.Plane.HORIZONTAL.stream().toList()
+            : RailPath.railExits(world, rail);
+    }
+
     private static BlockPos railNearStation(ServerLevel world, BlockPos station) {
         for (int dy = 0; dy >= -2; dy--) {
             BlockPos rail = scanRailLayer(world, station, dy);
@@ -346,14 +353,13 @@ public final class ConsistManager {
         return null;
     }
 
-    // Walks the line from a terminal rail: the longest path whose first other stop is the terminal's Next Station, else the longest path.
     private static RailPath buildFromTerminal(ServerLevel world, BlockPos terminal, BlockPos terminalRail) {
         StationBlockEntity station = world.getBlockEntity(terminal) instanceof StationBlockEntity be ? be : null;
         RailPath best = null;
         boolean bestHeaded = false;
         for (Direction exit : RailPath.railExits(world, terminalRail)) {
             RailPath path = RailPath.build(world, terminalRail, exit, RailPath.MAX_NODES);
-            boolean headed = station != null && headsToNext(path, station);
+            boolean headed = station != null && leavesTerminal(path, exit, station);
             if (best == null || (headed && !bestHeaded) || (headed == bestHeaded && path.length() > best.length())) {
                 best = path;
                 bestHeaded = headed;
@@ -362,7 +368,12 @@ public final class ConsistManager {
         return best != null && best.length() > 0.0 ? best : null;
     }
 
-    // True when the first stop past the terminal's own station is the one the terminal names as its Next Station.
+    private static boolean leavesTerminal(RailPath path, Direction exit, StationBlockEntity terminal) {
+        return terminal.getTerminusMode() == TerminusMode.ONE_WAY
+            ? exit != terminal.getTurnedHeading()
+            : headsToNext(path, terminal);
+    }
+
     private static boolean headsToNext(RailPath path, StationBlockEntity terminal) {
         String own = stationKey(terminal.getStationName());
         String next = stationKey(terminal.getNextStation());

@@ -24,13 +24,12 @@ final class Circulation {
     private Circulation() {
     }
 
-    // A terminal's seed arcs: the terminal and its stops short of the far terminus.
-    static List<Double> seedArcs(double headArc, List<PathStation> stops) {
+    static List<Double> seedArcs(RailPath path, double trainLength, List<PathStation> stops) {
         List<Double> positions = new ArrayList<>();
-        positions.add(headArc);
+        positions.add(trainLength);
         for (PathStation stop : stops) {
             if (!stop.terminus()) {
-                positions.add(stop.arc());
+                positions.add(path.stopArc(stop, trainLength));
             }
         }
         return positions;
