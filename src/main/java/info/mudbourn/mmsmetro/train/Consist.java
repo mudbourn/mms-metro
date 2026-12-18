@@ -98,6 +98,8 @@ public final class Consist {
 
     private static final double RETURN_DISTANCE = 48.0;
 
+    private static final int COLLECT_TICKS = 40;
+
     private static final double YARD_REACH = 512.0;
 
     private static final int YARD_ODDS = 4;
@@ -172,6 +174,8 @@ public final class Consist {
     private double sinceServed;
 
     private int dwellTimer;
+
+    private boolean collecting;
 
     private int currentDwellTicks;
 
@@ -1262,6 +1266,15 @@ public final class Consist {
                 home
             );
         }
+
+        this.collecting = collectingDepot(station) != null;
+        if (this.collecting) {
+            this.dwellTimer = Math.min(
+                COLLECT_TICKS,
+                this.currentDwellTicks
+            );
+        }
+
         if (!station.line().isEmpty()) {
             this.currentLine = station.line();
         }
@@ -1270,7 +1283,7 @@ public final class Consist {
     }
 
     private String arrivalAnnouncement(PathStation station) {
-        if (this.yard != null) {
+        if (this.yard != null || this.collecting) {
             return "This train is going out of service. Please leave the train.";
         }
 
@@ -1372,17 +1385,20 @@ public final class Consist {
         return true;
     }
 
-    private boolean returnToDepot() {
-        PathStation here = nextStation();
+    private BlockPos collectingDepot(PathStation here) {
         if (here == null || hasPlayerAboard() || (!this.called && this.sinceServed < RETURN_DISTANCE)) {
-            return false;
+            return null;
         }
 
-        BlockPos home = Dispatcher.depotFor(
+        return Dispatcher.depotFor(
             this.world,
             this,
             here.pos()
         );
+    }
+
+    private boolean returnToDepot() {
+        BlockPos home = collectingDepot(nextStation());
 
         return home != null && Dispatcher.takeBack(
             this.world,
@@ -1464,6 +1480,21 @@ public final class Consist {
         }
 
         if (returnToDepot()) {
+            return;
+        }
+
+        if (this.collecting) {
+            this.collecting = false;
+            this.dwellTimer = Math.max(
+                0,
+                this.currentDwellTicks - COLLECT_TICKS
+            );
+
+            PathStation here = nextStation();
+            if (here != null) {
+                this.announcement = arrivalAnnouncement(here);
+            }
+
             return;
         }
 
@@ -1757,6 +1788,7 @@ public final class Consist {
         this.lastServed = null;
         this.departing = false;
         this.dwellTimer = 0;
+        this.collecting = false;
         this.heldAtPlatform = false;
         this.reverseAfterDwell = false;
         this.yard = null;
@@ -2335,6 +2367,7 @@ public final class Consist {
         nbt.putDouble("Speed", this.speed);
         nbt.putInt("Phase", this.phase.ordinal());
         nbt.putInt("DwellTimer", this.dwellTimer);
+        nbt.putBoolean("Collecting", this.collecting);
         nbt.putInt("DwellTicks", this.currentDwellTicks);
         nbt.putInt("NextStation", this.nextStationIndex);
         nbt.putDouble("FiredThrough", this.firedThroughArc);
@@ -2380,6 +2413,7 @@ public final class Consist {
         int phase = nbt.getIntOr("Phase", 0);
         consist.phase = phase >= 0 && phase < Phase.values().length ? Phase.values()[phase] : Phase.RUNNING;
         consist.dwellTimer = nbt.getIntOr("DwellTimer", 0);
+        consist.collecting = nbt.getBooleanOr("Collecting", false);
         consist.currentDwellTicks = nbt.getIntOr("DwellTicks", 0);
         consist.nextStationIndex = nbt.getIntOr("NextStation", 0);
         consist.firedThroughArc = nbt.getDoubleOr("FiredThrough", consist.headArc);

@@ -52,6 +52,8 @@ public final class Dispatcher {
 
     private static final int RETURN_REACH = 3;
 
+    private static final int COLLECT_GAP_TICKS = 20;
+
     private Dispatcher() {
     }
 
@@ -91,6 +93,8 @@ public final class Dispatcher {
                 depot.store(List.of(new ItemStack(Items.COAL, coal)));
             }
         }
+
+        depot.collected(world.getGameTime() + COLLECT_GAP_TICKS);
 
         return MetroState.of(world).removeTrain(train.id());
     }
@@ -147,12 +151,22 @@ public final class Dispatcher {
         if (world.getGameTime() < depot.releasingUntil()) {
             return DepotReport.RELEASING;
         }
+
+        boolean settled = depot.isSettled(
+            world.getGameTime(),
+            SETTLE_TICKS
+        );
         MetroState state = MetroState.of(world);
         state.setHeldTarget(pos, depot.target());
         if (depot.target() == 0) {
             depot.route().clear();
             return DepotReport.OFF;
         }
+
+        if (world.getGameTime() < depot.collectingUntil()) {
+            return DepotReport.SPACING;
+        }
+
         Direction facing = depot.getBlockState().getValue(CirculationBlock.FACING);
         BlockPos rail = departureRail(world, pos, facing);
         if (rail == null) {
@@ -173,7 +187,6 @@ public final class Dispatcher {
         if (parts == null || (!depot.isFree() && !hasFuel(depot))) {
             return DepotReport.NO_ITEMS;
         }
-        boolean settled = depot.isSettled(world.getGameTime(), SETTLE_TICKS);
         if (!settled && !parts.isFull(config.trainCars())) {
             return DepotReport.GATHERING;
         }

@@ -69,6 +69,8 @@ public class CirculationBlockEntity extends BaseContainerBlockEntity implements 
     // Game time until which the front shows a release.
     private long releasingUntil;
 
+    private long collectingUntil;
+
     // Chunks asked for while the line is baked, not saved.
     private final LongSet route = new LongOpenHashSet();
 
@@ -139,6 +141,14 @@ public class CirculationBlockEntity extends BaseContainerBlockEntity implements 
         this.releasingUntil = until;
     }
 
+    public long collectingUntil() {
+        return this.collectingUntil;
+    }
+
+    public void collected(long until) {
+        this.collectingUntil = until;
+    }
+
     // True once no parts came or went for a number of ticks.
     public boolean isSettled(long now, int ticks) {
         int count = this.items.stream().mapToInt(ItemStack::getCount).sum();
@@ -164,6 +174,8 @@ public class CirculationBlockEntity extends BaseContainerBlockEntity implements 
         for (int slot = 0; slot < SLOTS; slot++) {
             setItem(slot, stock.getItem(slot));
         }
+
+        this.lastCount += stacks.stream().mapToInt(ItemStack::getCount).sum();
 
         return true;
     }
