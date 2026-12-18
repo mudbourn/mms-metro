@@ -4,10 +4,13 @@ import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.CirculationBlock;
 import info.mudbourn.mmsmetro.block.entity.CirculationBlockEntity;
 import info.mudbourn.mmsmetro.config.MetroConfig;
+import info.mudbourn.mmsmetro.path.PathJunction;
 import info.mudbourn.mmsmetro.path.PathKey;
 import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.registry.ModTickets;
+import info.mudbourn.mmsmetro.station.CirculationIndex;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.core.BlockPos;
@@ -15,8 +18,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 // Releases trains from circulation blocks, one at a time and spaced along the line.
 public final class Dispatcher {
@@ -45,7 +50,59 @@ public final class Dispatcher {
     // Most coal loaded into a released train, worth one coal block.
     private static final int COAL_PER_TRAIN = 8;
 
+    private static final int RETURN_REACH = 3;
+
     private Dispatcher() {
+    }
+
+    static BlockPos depotFor(ServerLevel world, Consist train, BlockPos stop) {
+        if (train.owner() == null) {
+            return null;
+        }
+
+        boolean bound = train.depot() != null && CirculationIndex.contains(world, train.depot());
+        for (BlockPos pos : CirculationIndex.near(world, stop, RETURN_REACH)) {
+            if (train.owner().equals(CirculationIndex.owner(world, pos)) && (!bound || pos.equals(train.depot()))) {
+                return pos;
+            }
+        }
+
+        return null;
+    }
+
+    static boolean takeBack(ServerLevel world, Consist train, BlockPos pos) {
+        LevelChunk chunk = world.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null) {
+            wake(world, pos);
+            return false;
+        }
+
+        if (!(chunk.getBlockEntity(pos) instanceof CirculationBlockEntity depot)) {
+            return false;
+        }
+
+        if (train.isPaid()) {
+            if (!depot.store(TrainParts.refund(train.carCount(), train.furnaceCost()))) {
+                return false;
+            }
+
+            int coal = Math.min(COAL_PER_TRAIN, train.fuel() / Fuel.burnTicks(Items.COAL.getDefaultInstance()));
+            if (coal > 0) {
+                depot.store(List.of(new ItemStack(Items.COAL, coal)));
+            }
+        }
+
+        return MetroState.of(world).removeTrain(train.id());
+    }
+
+    private static boolean isExpecting(MetroState state, BlockPos pos) {
+        for (Consist train : state.trains()) {
+            if (pos.equals(train.yard())) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Looks at one block and releases its next train when one is due.
@@ -139,6 +196,9 @@ public final class Dispatcher {
         RoundTrip trip = tripFrom(state, path, config);
         if (isSingleTrack(state, trip.outward()) && isOccupied(state, trip)) {
             return DepotReport.SINGLE_TRACK;
+        }
+        if (isExpecting(state, pos) || isFaced(state, path, trainLength(config))) {
+            return DepotReport.SPACING;
         }
         if (!isSpaced(state, trip, path, lineLimit(state, pos, depot.target(), trip, config), config)) {
             return DepotReport.SPACING;
@@ -294,6 +354,23 @@ public final class Dispatcher {
                 }
             }
         }
+        return false;
+    }
+
+    private static boolean isFaced(MetroState state, RailPath path, double trainLength) {
+        double end = path.length();
+        for (PathJunction junction : path.junctions()) {
+            if (junction.arc() > trainLength) {
+                end = Math.min(end, junction.arc());
+            }
+        }
+
+        for (Consist train : state.trains()) {
+            if (train.faces(path, end)) {
+                return true;
+            }
+        }
+
         return false;
     }
 

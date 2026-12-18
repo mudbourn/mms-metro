@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.client.screen;
 
+import info.mudbourn.mmsmetro.block.entity.JunctionBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.JunctionType;
 import info.mudbourn.mmsmetro.client.render.JunctionPreviewRenderer;
 import info.mudbourn.mmsmetro.client.render.JunctionRailModels;
@@ -13,6 +14,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.core.Direction;
@@ -36,6 +38,7 @@ public class JunctionEditScreen extends Screen {
     private final Direction view;
     private JunctionType type;
     private Direction direction;
+    private int yieldingHeadings;
     private Button directionButton;
     private MultiLineTextWidget description;
 
@@ -44,6 +47,7 @@ public class JunctionEditScreen extends Screen {
         this.data = data;
         this.type = data.rail();
         this.direction = data.direction();
+        this.yieldingHeadings = data.yieldingHeadings();
         this.view = Minecraft.getInstance().player.getDirection();
         this.types = new ArrayList<>(JunctionType.choices());
         if (data.rail() == JunctionType.CUSTOM) {
@@ -77,7 +81,12 @@ public class JunctionEditScreen extends Screen {
         this.description = this.addRenderableWidget(
             new MultiLineTextWidget(left, listBottom + 4, Component.empty(), this.font).setMaxWidth(PANEL_WIDTH));
 
-        int buttons = listBottom + 28;
+        addYieldButtons(
+            left,
+            listBottom + 28
+        );
+
+        int buttons = listBottom + 28 + ROW_HEIGHT;
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
             .bounds(left, buttons, PANEL_WIDTH / 2 - 2, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
@@ -85,14 +94,54 @@ public class JunctionEditScreen extends Screen {
         refresh();
     }
 
+    private void addYieldButtons(
+        int left,
+        int y
+    ) {
+        Direction[] headings = {
+            Direction.NORTH,
+            Direction.EAST,
+            Direction.SOUTH,
+            Direction.WEST
+        };
+
+        int step = (PANEL_WIDTH + 2) / headings.length;
+
+        for (int i = 0; i < headings.length; i++) {
+            Direction heading = headings[i];
+
+            Button button = Button.builder(
+                yieldLabel(heading),
+                b -> {
+                    this.yieldingHeadings ^= JunctionBlockEntity.headingBit(heading);
+                    b.setMessage(yieldLabel(heading));
+                }
+            ).bounds(
+                left + i * step,
+                y,
+                step - 2,
+                BUTTON_HEIGHT
+            ).tooltip(
+                Tooltip.create(Component.literal("Whether trains heading " + name(heading) + " give way to trains from other sides."))
+            ).build();
+
+            this.addRenderableWidget(button);
+        }
+    }
+
+    private Component yieldLabel(Direction heading) {
+        boolean yields = (this.yieldingHeadings & JunctionBlockEntity.headingBit(heading)) != 0;
+
+        return Component.literal(letter(heading) + name(heading).substring(1) + (yields ? ": yield" : ": go"));
+    }
+
     // Left edge of the panel.
     private int left() {
         return (this.width - PANEL_WIDTH) / 2;
     }
 
-    // Top edge of the list, with the whole panel centred on the screen.
     private int top() {
-        return (this.height - this.types.size() * ROW_HEIGHT - 48) / 2 + 7;
+        return (this.height - this.types.size() * ROW_HEIGHT - 48 - ROW_HEIGHT) / 2 + 7;
     }
 
     // Updates the direction button and description for the picked rail.
@@ -151,7 +200,15 @@ public class JunctionEditScreen extends Screen {
     }
 
     private void save() {
-        ClientPlayNetworking.send(new MetroNetworking.JunctionEdit(this.data.pos(), this.type, this.direction));
+        ClientPlayNetworking.send(
+            new MetroNetworking.JunctionEdit(
+                this.data.pos(),
+                this.type,
+                this.direction,
+                this.yieldingHeadings
+            )
+        );
+
         this.onClose();
     }
 

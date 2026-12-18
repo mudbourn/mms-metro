@@ -2,7 +2,6 @@ package info.mudbourn.mmsmetro.command;
 
 import info.mudbourn.mmsmetro.util.MetroAlerts;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import info.mudbourn.mmsmetro.MmsMetro;
@@ -15,7 +14,6 @@ import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.Consist;
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import info.mudbourn.mmsmetro.train.Dispatcher;
-import info.mudbourn.mmsmetro.train.MetroState;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -34,10 +32,6 @@ public final class MetroCommand {
 
     // How far the player's crosshair reaches when targeting a station block.
     private static final double STATION_REACH = 6.0;
-
-    // Suggested values for the free-text exit-direction field.
-    private static final java.util.List<String> EXIT_SUGGESTIONS =
-        java.util.List.of("left", "right", "both");
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("metro")
@@ -127,77 +121,12 @@ public final class MetroCommand {
                             IntegerArgumentType.getInteger(context, "trains"))))));
     }
 
-    // The /metro station ... subtree, editing the block the player looks at; text fields take the rest of the line so names may contain spaces.
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildStationTree() {
         return Commands.literal("station")
             .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
             .executes(context -> stationInfo(context.getSource()))
             .then(Commands.literal("info")
-                .executes(context -> stationInfo(context.getSource())))
-            .then(stringField("name", StationBlockEntity::setStationName))
-            .then(stringField("line", StationBlockEntity::setLineName))
-            .then(stringField("direction", StationBlockEntity::setLineDirection))
-            .then(stringField("next", StationBlockEntity::setNextStation))
-            .then(stringField("transfer", StationBlockEntity::setTransferLine))
-            .then(Commands.literal("exit")
-                .then(Commands.argument("value", StringArgumentType.greedyString())
-                    .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(EXIT_SUGGESTIONS, builder))
-                    .executes(context -> applyStation(context.getSource(), station ->
-                        station.setExitDirection(StringArgumentType.getString(context, "value")),
-                        "exit"))))
-            .then(Commands.literal("dwell")
-                .then(Commands.argument("ticks", IntegerArgumentType.integer(0, 24000))
-                    .executes(context -> applyStation(context.getSource(), station ->
-                        station.setDwellTicks(IntegerArgumentType.getInteger(context, "ticks")),
-                        "dwell"))))
-            .then(buildTerminusTree())
-            .then(Commands.literal("hub")
-                .then(Commands.argument("value", BoolArgumentType.bool())
-                    .executes(context -> applyStation(context.getSource(), station ->
-                        station.setHub(BoolArgumentType.getBool(context, "value")),
-                        "hub"))));
-    }
-
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> buildTerminusTree() {
-        com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> tree = Commands.literal("terminus")
-            .then(Commands.literal("no")
-                .executes(context -> applyStation(
-                    context.getSource(),
-                    station -> station.setTerminus(TerminusMode.NONE, station.getTurnedHeading()),
-                    "terminus")))
-            .then(Commands.literal("turnback")
-                .executes(context -> applyStation(
-                    context.getSource(),
-                    station -> station.setTerminus(TerminusMode.TURNBACK, station.getTurnedHeading()),
-                    "terminus")));
-        for (Direction heading : Direction.Plane.HORIZONTAL) {
-            tree.then(Commands.literal(heading.getName() + "bound")
-                .executes(context -> turnHeading(context.getSource(), heading)));
-        }
-        return tree;
-    }
-
-    private static int turnHeading(CommandSourceStack source, Direction heading) {
-        StationBlockEntity station = targetedStation(source);
-        if (station != null && !ConsistManager.headingsAt(source.getLevel(), station.getBlockPos()).contains(heading)) {
-            source.sendFailure(MetroAlerts.line(
-                MetroAlerts.Tag.ERROR,
-                "No train runs " + heading.getName() + "bound on this station's rail."));
-            return 0;
-        }
-        return applyStation(
-            source,
-            target -> target.setTerminus(TerminusMode.ONE_WAY, heading),
-            "terminus");
-    }
-
-    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> stringField(
-            String name, java.util.function.BiConsumer<StationBlockEntity, String> setter) {
-        return Commands.literal(name)
-            .then(Commands.argument("value", StringArgumentType.greedyString())
-                .executes(context -> applyStation(context.getSource(), station ->
-                    setter.accept(station, StringArgumentType.getString(context, "value")),
-                    name)));
+                .executes(context -> stationInfo(context.getSource())));
     }
 
     private static int spawn(CommandSourceStack source, int cars) {
@@ -349,20 +278,6 @@ public final class MetroCommand {
             return 0;
         }
         source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.CONFIG, "Set " + key + " = " + value + "."), true);
-        return 1;
-    }
-
-    // Resolves the station the player is looking at and hands it to an editor, reporting success or why no station could be found.
-    private static int applyStation(CommandSourceStack source,
-                                    java.util.function.Consumer<StationBlockEntity> editor, String field) {
-        StationBlockEntity station = targetedStation(source);
-        if (station == null) {
-            source.sendFailure(MetroAlerts.line(MetroAlerts.Tag.ERROR, "Look at a station block to edit it."));
-            return 0;
-        }
-        editor.accept(station);
-        MetroState.markPathsDirty(source.getLevel(), station.getBlockPos());
-        source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, GlobalPos.of(source.getLevel().dimension(), station.getBlockPos()), "Updated " + field + "."), false);
         return 1;
     }
 

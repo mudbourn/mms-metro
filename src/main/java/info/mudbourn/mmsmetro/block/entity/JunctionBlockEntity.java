@@ -25,8 +25,16 @@ public class JunctionBlockEntity extends BlockEntity {
     // Pre-facing NBT keys, which held a world exit per world travel direction.
     private static final String[] LEGACY_KEYS = {"North", "South", "East", "West"};
 
-    // Turn per approach slot, one of TURNS; a new junction is a crossing.
-    private final String[] turns = {"straight", "straight", "straight", "straight"};
+    private static final String YIELDS_KEY = "Yields";
+
+    private final String[] turns = {
+        "straight",
+        "straight",
+        "straight",
+        "straight"
+    };
+
+    private int yields;
 
     // The rail a junction shows: its type and the world direction that type points.
     public record Look(JunctionType type, Direction direction) {
@@ -64,17 +72,66 @@ public class JunctionBlockEntity extends BlockEntity {
         return new Look(JunctionType.CUSTOM, facing());
     }
 
-    // Turns the block to the direction and takes the type's turns; a custom type keeps the turns it has.
-    public void setLook(JunctionType type, Direction direction) {
-        BlockState state = this.getBlockState().setValue(FacingMarkerBlock.FACING, direction);
-        this.level.setBlock(this.worldPosition, state, Block.UPDATE_CLIENTS);
+    public boolean yields(Direction travel) {
+        int slot = slot(travel);
+
+        return slot >= 0 && (this.yields & 1 << slot) != 0;
+    }
+
+    public int yieldingHeadings() {
+        int headings = 0;
+
+        for (Direction travel : Direction.Plane.HORIZONTAL) {
+            if (yields(travel)) {
+                headings |= headingBit(travel);
+            }
+        }
+
+        return headings;
+    }
+
+    public static int headingBit(Direction travel) {
+        return 1 << travel.get2DDataValue();
+    }
+
+    public void configure(
+        JunctionType type,
+        Direction direction,
+        int yieldingHeadings
+    ) {
+        BlockState state = this.getBlockState().setValue(
+            FacingMarkerBlock.FACING,
+            direction
+        );
+
+        this.level.setBlock(
+            this.worldPosition,
+            state,
+            Block.UPDATE_CLIENTS
+        );
+
+        this.yields = 0;
+
+        for (Direction travel : Direction.Plane.HORIZONTAL) {
+            if ((yieldingHeadings & headingBit(travel)) != 0) {
+                this.yields |= 1 << slot(travel);
+            }
+        }
+
         if (type != JunctionType.CUSTOM) {
             for (int i = 0; i < 4; i++) {
                 this.turns[i] = type.turn(i);
             }
         }
+
         this.setChanged();
-        this.level.sendBlockUpdated(this.worldPosition, state, state, Block.UPDATE_CLIENTS);
+
+        this.level.sendBlockUpdated(
+            this.worldPosition,
+            state,
+            state,
+            Block.UPDATE_CLIENTS
+        );
     }
 
     // Hands the look to the chunk mesher, which reads it for the rail above.
@@ -139,6 +196,12 @@ public class JunctionBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(ValueInput view) {
         super.loadAdditional(view);
+
+        this.yields = view.getIntOr(
+            YIELDS_KEY,
+            0
+        );
+
         for (int i = 0; i < 4; i++) {
             this.turns[i] = parseTurn(view.getStringOr(KEYS[i], ""));
         }
@@ -158,7 +221,15 @@ public class JunctionBlockEntity extends BlockEntity {
     protected void saveAdditional(ValueOutput view) {
         super.saveAdditional(view);
         for (int i = 0; i < 4; i++) {
-            view.putString(KEYS[i], this.turns[i]);
+            view.putString(
+                KEYS[i],
+                this.turns[i]
+            );
         }
+
+        view.putInt(
+            YIELDS_KEY,
+            this.yields
+        );
     }
 }

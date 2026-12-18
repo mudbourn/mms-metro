@@ -24,6 +24,7 @@
   "message.mms_metro.furnace_fuelled": "Furnace fuelled",
   "message.mms_metro.furnace_on": "Furnace on",
   "message.mms_metro.furnace_off": "Furnace off",
+  "message.mms_metro.out_of_service": "This train is going out of service",
   "message.mms_metro.furnace_locked": "Only the train's owner or an operator can pilot it",
   "message.mms_metro.not_breakable": "Only the player who placed this train can take it apart",
   "message.mms_metro.not_parked": "Stop the train before taking it apart",

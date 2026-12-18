@@ -1,5 +1,7 @@
 package info.mudbourn.mmsmetro.train;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +39,40 @@ public record TrainParts(int cars, boolean tailFurnace) {
         take(container, Items.MINECART, this.cars);
         take(container, Items.BLAST_FURNACE, furnaces());
         take(container, Items.IRON_CHAIN, this.cars - 1);
+    }
+
+    static List<ItemStack> refund(int cars, int furnaces) {
+        List<ItemStack> stacks = new ArrayList<>();
+
+        addStacks(
+            stacks,
+            Items.MINECART,
+            cars
+        );
+
+        addStacks(
+            stacks,
+            Items.IRON_CHAIN,
+            cars - 1
+        );
+
+        addStacks(
+            stacks,
+            Items.BLAST_FURNACE,
+            furnaces
+        );
+
+        return stacks;
+    }
+
+    private static void addStacks(List<ItemStack> stacks, Item item, int amount) {
+        int size = item.getDefaultInstance().getMaxStackSize();
+        for (int left = amount; left > 0; left -= size) {
+            stacks.add(new ItemStack(
+                item,
+                Math.min(size, left)
+            ));
+        }
     }
 
     // Removes an amount of one item kind from a container.

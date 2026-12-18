@@ -121,6 +121,16 @@ public final class RailPath {
         return this.junctions;
     }
 
+    public boolean yieldsAt(double arc) {
+        for (PathJunction junction : this.junctions) {
+            if (Math.abs(junction.arc() - arc) < 0.5) {
+                return junction.yields();
+            }
+        }
+
+        return false;
+    }
+
     public List<PathReverse> reverses() {
         return this.reverses;
     }
@@ -225,17 +235,24 @@ public final class RailPath {
         return Math.max(0.0, Math.min(this.length, best + (otherArc - otherNodeArc)));
     }
 
-    // Records where this path turns a train around: every terminus station and the far end.
     public void bakeReverses() {
         this.reverses.clear();
         if (this.length <= 0.0) {
             return;
         }
+
+        boolean passesTerminus = false;
         for (PathStation station : this.stations) {
             if (station.terminus()) {
                 addReverse(station.arc());
+                passesTerminus = true;
             }
         }
+
+        if (passesTerminus && !this.loop) {
+            addReverse(this.stations.get(this.stations.size() - 1).arc());
+        }
+
         addReverse(this.length);
     }
 
@@ -248,6 +265,16 @@ public final class RailPath {
             }
         }
         this.reverses.add(reverse);
+    }
+
+    public boolean turnsAt(double arc) {
+        for (PathReverse reverse : this.reverses) {
+            if (Math.abs(reverse.arc() - arc) <= REVERSE_REACH) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The turn-around the head stands at, else the one at the far end, or null when none is baked.
@@ -730,20 +757,53 @@ public final class RailPath {
                 BlockPos station = walk.boxLoaded(rail, JUNCTION_STATION_RADIUS)
                     ? BlockEntityScan.nearest(world, rail, JUNCTION_STATION_RADIUS, StationBlockEntity.class)
                     : null;
-                path.junctions.add(new PathJunction(path.cumulative[index], rail, station));
+
+                path.junctions.add(
+                    new PathJunction(
+                        path.cumulative[index],
+                        rail,
+                        station,
+                        index > 0 && yieldsAt(
+                            world,
+                            nodes.get(index - 1),
+                            rail
+                        )
+                    )
+                );
             }
         }
         if (spliceIndex >= 0) {
             for (PathJunction junction : old.junctions) {
                 int index = old.nodeIndexAt(junction.arc());
                 if (index >= spliceIndex && index < path.cumulative.length) {
-                    path.junctions.add(new PathJunction(path.cumulative[index], junction.rail(), junction.station()));
+                    path.junctions.add(
+                        new PathJunction(
+                            path.cumulative[index],
+                            junction.rail(),
+                            junction.station(),
+                            junction.yields()
+                        )
+                    );
                 }
             }
         }
         path.resolveMarks(marks, bumpMarks);
         MmsMetro.LOGGER.debug("[path] built {} nodes, length {}, loop {}", nodes.size(), path.length, loop);
         return path;
+    }
+
+    private static boolean yieldsAt(
+        Level world,
+        BlockPos before,
+        BlockPos rail
+    ) {
+        Direction travel = Direction.getApproximateNearest(
+            rail.getX() - before.getX(),
+            0.0,
+            rail.getZ() - before.getZ()
+        );
+
+        return world.getBlockEntity(rail.below()) instanceof JunctionBlockEntity junction && junction.yields(travel);
     }
 
     private static boolean hasJunction(Walk walk, BlockPos node) {

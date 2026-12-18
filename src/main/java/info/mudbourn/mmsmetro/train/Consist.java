@@ -27,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
@@ -94,6 +95,12 @@ public final class Consist {
 
     // Blocks after leaving a station during which a stop at the same block counts as calling there twice.
     private static final double SERVED_REACH = 3.0;
+
+    private static final double RETURN_DISTANCE = 48.0;
+
+    private static final double YARD_REACH = 512.0;
+
+    private static final int YARD_ODDS = 4;
 
     // Blocks from a terminus within which an inbound train makes a departure skip its spacing hold.
     private static final double INBOUND_REACH = 64.0;
@@ -171,6 +178,12 @@ public final class Consist {
     private int nextStationIndex;
 
     private boolean reverseAfterDwell;
+
+    private boolean called;
+
+    private BlockPos yard;
+
+    private String passedTerminal = "";
 
     private boolean approachBraking;
 
@@ -466,6 +479,18 @@ public final class Consist {
     // Records the player who placed the train.
     public void setOwner(UUID owner) {
         this.owner = owner;
+    }
+
+    UUID owner() {
+        return this.owner;
+    }
+
+    int fuel() {
+        return this.fuel;
+    }
+
+    BlockPos yard() {
+        return this.yard;
     }
 
     // Records the circulation block that released the train.
@@ -1083,6 +1108,20 @@ public final class Consist {
         return false;
     }
 
+    boolean faces(RailPath track, double to) {
+        for (int i = 0; i < this.carCount; i++) {
+            PathPoint car = this.path.sample(carArc(i));
+            for (double arc : track.arcsOnTrack(BlockPos.containing(car.pos()))) {
+                double turn = Mth.wrapDegrees(car.yaw() - track.sample(arc).yaw());
+                if (arc <= to && Math.abs(turn) > 90.0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // Backs the train out of a terminus throat when it stands nose to nose with a departing train; true when it took the tick.
     private boolean backOut() {
         if (!this.backingOut && !facingDeparture()) {
@@ -1131,7 +1170,6 @@ public final class Consist {
         return true;
     }
 
-    // True when another train we must yield to is approaching or occupying this junction from a different heading.
     private boolean junctionContested(PathJunction junction) {
         String myHeading = this.path.headingName(junction.arc());
         for (Consist other : this.state.grid().near(Vec3.atCenterOf(junction.rail()), JUNCTION_SCAN + CAR_SPACING, this)) {
@@ -1146,7 +1184,11 @@ public final class Consist {
                 if (myHeading.equals(other.path.headingName(otherArc))) {
                     continue;
                 }
-                if (!hasJunctionPriority(other, junction)) {
+                if (!hasJunctionPriority(
+                    other,
+                    junction,
+                    otherArc
+                )) {
                     return true;
                 }
             }
@@ -1154,8 +1196,22 @@ public final class Consist {
         return false;
     }
 
-    // True when we outrank the other train at a junction: a dwelling train goes first, then the one nearer the junction's station, ties broken by id.
-    private boolean hasJunctionPriority(Consist other, PathJunction junction) {
+    private boolean hasJunctionPriority(
+        Consist other,
+        PathJunction junction,
+        double otherArc
+    ) {
+        boolean givesWay = givesWayAt(junction.arc());
+        boolean otherGivesWay = other.givesWayAt(otherArc);
+
+        if (givesWay && !otherGivesWay && !other.heldBefore(otherArc)) {
+            return false;
+        }
+
+        if (otherGivesWay && !givesWay && !heldBefore(junction.arc())) {
+            return true;
+        }
+
         if (this.isDwelling() != other.isDwelling()) {
             return this.isDwelling();
         }
@@ -1170,6 +1226,21 @@ public final class Consist {
         return myDist < otherDist;
     }
 
+    private boolean givesWayAt(double arc) {
+        double braking = (this.speed * this.speed) / (2.0 * this.config.accelPerTick());
+        double lastStop = arc - JUNCTION_YIELD_GAP + topSpeed() + 0.5;
+
+        return this.headArc < arc
+            && this.headArc + braking <= lastStop
+            && this.path.yieldsAt(arc);
+    }
+
+    private boolean heldBefore(double arc) {
+        boolean held = this.lost || isParked() || this.stuckTicks > 0;
+
+        return held && this.headArc < arc - JUNCTION_YIELD_GAP - 1.0;
+    }
+
     private void arriveAt(PathStation station) {
         SpeakerSound.play(this.world, station.speaker(), ModSounds.ARRIVAL);
         redrawIfUnseen();
@@ -1179,12 +1250,163 @@ public final class Consist {
         this.approachBraking = false;
         this.currentDwellTicks = station.dwellTicks() > 0 ? station.dwellTicks() : this.config.dwellTicks;
         this.dwellTimer = this.currentDwellTicks;
-        this.reverseAfterDwell = station.terminus();
+        this.reverseAfterDwell = turnsAround(station);
+        BlockPos home = Dispatcher.depotFor(
+            this.world,
+            this,
+            station.pos()
+        );
+        if (home != null) {
+            Dispatcher.wake(
+                this.world,
+                home
+            );
+        }
         if (!station.line().isEmpty()) {
             this.currentLine = station.line();
         }
         this.currentLineColor = lineColorArgb(station.lineColor());
-        this.announcement = "The train will depart shortly.";
+        this.announcement = arrivalAnnouncement(station);
+    }
+
+    private String arrivalAnnouncement(PathStation station) {
+        if (this.yard != null) {
+            return "This train is going out of service. Please leave the train.";
+        }
+
+        return station.terminus() && !this.reverseAfterDwell
+            ? "This train continues past this station."
+            : "The train will depart shortly.";
+    }
+
+    private boolean turnsAround(PathStation station) {
+        List<PathStation> stations = this.path.stations();
+        boolean last = this.nextStationIndex >= stations.size() - 1;
+        boolean home = this.yard == null
+            && !this.passedTerminal.isEmpty()
+            && station.name().equalsIgnoreCase(this.passedTerminal);
+        if (home) {
+            this.passedTerminal = "";
+        }
+
+        if (!station.terminus()) {
+            return this.yard != null && last && this.path.turnsAt(this.headArc);
+        }
+
+        if (last) {
+            return true;
+        }
+
+        if (home) {
+            return false;
+        }
+
+        if (this.yard != null || station.name().isEmpty() || this.world.getRandom().nextInt(YARD_ODDS) != 0) {
+            return true;
+        }
+
+        BlockPos beyond = yardBeyond(station);
+        if (beyond == null) {
+            return true;
+        }
+
+        this.yard = beyond;
+        this.passedTerminal = station.name();
+
+        return false;
+    }
+
+    private BlockPos yardBeyond(PathStation terminal) {
+        List<PathStation> stations = this.path.stations();
+        if (this.path.isLoop()) {
+            return null;
+        }
+
+        for (int i = this.nextStationIndex + 1; i < stations.size(); i++) {
+            PathStation stop = stations.get(i);
+            boolean sameLine = stop.line().isEmpty()
+                || terminal.line().isEmpty()
+                || stop.line().equalsIgnoreCase(terminal.line());
+            if (!sameLine || stop.arc() - terminal.arc() > YARD_REACH) {
+                return null;
+            }
+
+            BlockPos depot = Dispatcher.depotFor(
+                this.world,
+                this,
+                stop.pos()
+            );
+            if (depot != null) {
+                double turn = stopArc(
+                    this.path,
+                    stations.subList(i, stations.size()).stream()
+                        .filter(PathStation::terminus)
+                        .findFirst()
+                        .orElse(stations.get(stations.size() - 1))
+                );
+
+                return this.path.turnsAt(turn) && trackClearTo(turn) ? depot : null;
+            }
+
+            if (stop.terminus()) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private boolean trackClearTo(double arc) {
+        for (Consist other : this.state.trains()) {
+            if (other == this) {
+                continue;
+            }
+
+            for (int i = 0; i < other.carCount; i++) {
+                if (other.onTrackBetween(i, this.path, this.headArc + 0.5, arc + 0.5)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private boolean returnToDepot() {
+        PathStation here = nextStation();
+        if (here == null || hasPlayerAboard() || (!this.called && this.sinceServed < RETURN_DISTANCE)) {
+            return false;
+        }
+
+        BlockPos home = Dispatcher.depotFor(
+            this.world,
+            this,
+            here.pos()
+        );
+
+        return home != null && Dispatcher.takeBack(
+            this.world,
+            this,
+            home
+        );
+    }
+
+    private void putOffPassengers() {
+        for (MetroCarEntity car : this.views) {
+            if (car != null) {
+                car.putOffPassengers();
+            }
+        }
+    }
+
+    private boolean hasPlayerAboard() {
+        for (MetroCarEntity car : this.views) {
+            if (car != null && car.getPassengers().stream().anyMatch(ServerPlayer.class::isInstance)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The departing cue: the next stop's transfer if any, then the stay-seated warning.
@@ -1211,12 +1433,14 @@ public final class Consist {
             if (served != null) {
                 this.lastServed = served.pos();
                 this.sinceServed = 0.0;
+                this.called = true;
             }
             if (this.reverseAfterDwell) {
                 if (!reverse(true)) {
                     return;
                 }
                 this.reverseAfterDwell = false;
+                this.yard = null;
             } else {
                 this.nextStationIndex++;
             }
@@ -1239,6 +1463,10 @@ public final class Consist {
             return;
         }
 
+        if (returnToDepot()) {
+            return;
+        }
+
         if (!Double.isInfinite(blockingTrainHoldArc())) {
             this.heldAtPlatform = true;
             this.waitReason = "held at the platform by a train ahead";
@@ -1252,6 +1480,10 @@ public final class Consist {
         }
 
         this.heldAtPlatform = false;
+        if (this.yard != null) {
+            putOffPassengers();
+        }
+
         if (this.reverseAfterDwell && nextStation() != null) {
             this.state.terminus(nextStation().pos()).depart(this.id, this.world.getGameTime());
         }
@@ -1527,6 +1759,8 @@ public final class Consist {
         this.dwellTimer = 0;
         this.heldAtPlatform = false;
         this.reverseAfterDwell = false;
+        this.yard = null;
+        this.passedTerminal = "";
         this.approachBraking = false;
         this.bufferHold = 0;
         this.speed = 0.0;
@@ -1871,7 +2105,7 @@ public final class Consist {
                     0.0,
                     label,
                     terminalFrom(walk, here, 1),
-                    here.terminus(),
+                    this.reverseAfterDwell,
                     true));
             }
             ticks = ticksUntilDeparture();
@@ -1880,7 +2114,7 @@ public final class Consist {
                 label = here.direction();
             }
             x = stopArc(walk, here);
-            if (here.terminus()) {
+            if (this.reverseAfterDwell) {
                 RailPath turned = turnedPath(walk, x);
                 if (turned != null) {
                     walk = turned;
@@ -2105,6 +2339,11 @@ public final class Consist {
         nbt.putInt("NextStation", this.nextStationIndex);
         nbt.putDouble("FiredThrough", this.firedThroughArc);
         nbt.putBoolean("ReverseAfterDwell", this.reverseAfterDwell);
+        nbt.putBoolean("Called", this.called);
+        nbt.putString("PassedTerminal", this.passedTerminal);
+        if (this.yard != null) {
+            nbt.putLong("Yard", this.yard.asLong());
+        }
         nbt.putBoolean("ApproachBraking", this.approachBraking);
         nbt.putDouble("EaseStartArc", this.easeStartArc);
         nbt.putDouble("EaseStartSpeed", this.easeStartSpeed);
@@ -2145,6 +2384,9 @@ public final class Consist {
         consist.nextStationIndex = nbt.getIntOr("NextStation", 0);
         consist.firedThroughArc = nbt.getDoubleOr("FiredThrough", consist.headArc);
         consist.reverseAfterDwell = nbt.getBooleanOr("ReverseAfterDwell", false);
+        consist.called = nbt.getBooleanOr("Called", true);
+        consist.passedTerminal = nbt.getStringOr("PassedTerminal", "");
+        consist.yard = nbt.getLong("Yard").map(BlockPos::of).orElse(null);
         consist.approachBraking = nbt.getBooleanOr("ApproachBraking", false);
         consist.easeStartArc = nbt.getDoubleOr("EaseStartArc", 0.0);
         consist.easeStartSpeed = nbt.getDoubleOr("EaseStartSpeed", 0.0);

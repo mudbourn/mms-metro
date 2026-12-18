@@ -5,6 +5,7 @@ import info.mudbourn.mmsmetro.block.entity.CirculationBlockEntity;
 import info.mudbourn.mmsmetro.registry.ModBlocks;
 import info.mudbourn.mmsmetro.train.Dispatcher;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -135,6 +136,23 @@ public final class CirculationIndex extends SavedData {
             }
         }
         return null;
+    }
+
+    public static List<BlockPos> near(ServerLevel world, BlockPos center, int reach) {
+        List<BlockPos> near = new ArrayList<>();
+        for (BlockPos pos : present(world).keySet()) {
+            if (pos.distChessboard(center) <= reach) {
+                near.add(pos);
+            }
+        }
+
+        near.sort(Comparator.comparingDouble(pos -> pos.distSqr(center)));
+
+        return near;
+    }
+
+    public static boolean contains(ServerLevel world, BlockPos pos) {
+        return of(world).depots.containsKey(pos);
     }
 
     // The owner of the block at a position, or null when it has none.

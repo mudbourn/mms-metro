@@ -198,8 +198,12 @@ public final class MetroNetworking {
         }
     }
 
-    // Server->client: open the junction editor with the junction rail in place and the world direction it points.
-    public record OpenJunctionScreen(BlockPos pos, JunctionType rail, Direction direction) implements CustomPacketPayload {
+    public record OpenJunctionScreen(
+        BlockPos pos,
+        JunctionType rail,
+        Direction direction,
+        int yieldingHeadings
+    ) implements CustomPacketPayload {
         public static final Type<OpenJunctionScreen> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_junction"));
         public static final StreamCodec<RegistryFriendlyByteBuf, OpenJunctionScreen> CODEC = StreamCodec.ofMember(
@@ -207,10 +211,15 @@ public final class MetroNetworking {
                 buf.writeBlockPos(v.pos);
                 buf.writeEnum(v.rail);
                 buf.writeEnum(v.direction);
+                buf.writeVarInt(v.yieldingHeadings);
             },
-            buf -> new OpenJunctionScreen(buf.readBlockPos(),
+            buf -> new OpenJunctionScreen(
+                buf.readBlockPos(),
                 buf.readEnum(JunctionType.class),
-                buf.readEnum(Direction.class)));
+                buf.readEnum(Direction.class),
+                buf.readVarInt()
+            )
+        );
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -218,8 +227,12 @@ public final class MetroNetworking {
         }
     }
 
-    // Client->server: apply the picked junction rail and direction.
-    public record JunctionEdit(BlockPos pos, JunctionType rail, Direction direction) implements CustomPacketPayload {
+    public record JunctionEdit(
+        BlockPos pos,
+        JunctionType rail,
+        Direction direction,
+        int yieldingHeadings
+    ) implements CustomPacketPayload {
         public static final Type<JunctionEdit> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "junction_edit"));
         public static final StreamCodec<RegistryFriendlyByteBuf, JunctionEdit> CODEC = StreamCodec.ofMember(
@@ -227,10 +240,15 @@ public final class MetroNetworking {
                 buf.writeBlockPos(v.pos);
                 buf.writeEnum(v.rail);
                 buf.writeEnum(v.direction);
+                buf.writeVarInt(v.yieldingHeadings);
             },
-            buf -> new JunctionEdit(buf.readBlockPos(),
+            buf -> new JunctionEdit(
+                buf.readBlockPos(),
                 buf.readEnum(JunctionType.class),
-                buf.readEnum(Direction.class)));
+                buf.readEnum(Direction.class),
+                buf.readVarInt()
+            )
+        );
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -401,12 +419,18 @@ public final class MetroNetworking {
         return best;
     }
 
-    // Sends the junction editor pre-filled with the junction's rail and direction.
     public static void openJunction(ServerPlayer player, BlockPos pos, JunctionBlockEntity junction) {
         JunctionBlockEntity.Look look = junction.look();
-        ServerPlayNetworking.send(player, new OpenJunctionScreen(pos,
-            look.type(),
-            look.direction()));
+
+        ServerPlayNetworking.send(
+            player,
+            new OpenJunctionScreen(
+                pos,
+                look.type(),
+                look.direction(),
+                junction.yieldingHeadings()
+            )
+        );
     }
 
     private static void applyStation(ServerPlayer player, StationEdit edit) {
@@ -448,8 +472,16 @@ public final class MetroNetworking {
         }
         if (world.getBlockState(edit.pos()).getBlock() instanceof JunctionBlock
             && world.getBlockEntity(edit.pos()) instanceof JunctionBlockEntity junction) {
-            junction.setLook(edit.rail(), edit.direction());
-            MetroState.markPathsDirty(world, edit.pos());
+            junction.configure(
+                edit.rail(),
+                edit.direction(),
+                edit.yieldingHeadings()
+            );
+
+            MetroState.markPathsDirty(
+                world,
+                edit.pos()
+            );
         }
     }
 

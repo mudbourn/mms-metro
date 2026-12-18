@@ -2,10 +2,12 @@ package info.mudbourn.mmsmetro.entity;
 
 import info.mudbourn.mmsmetro.registry.ModParticles;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -18,7 +20,10 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LinearInterpolationHandler;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -733,8 +738,43 @@ public class MetroCarEntity extends Entity {
         if (this.isVehicle()) {
             return InteractionResult.PASS;
         }
+        if (ConsistManager.isOutOfService((ServerLevel) this.level(), this)) {
+            player.sendOverlayMessage(Component.translatable("message.mms_metro.out_of_service"));
+            return InteractionResult.FAIL;
+        }
+
         boolean hop = player.getVehicle() instanceof MetroCarEntity && player.getVehicle() != this;
         return player.startRiding(this, hop, false) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+    }
+
+    public void putOffPassengers() {
+        for (Entity passenger : List.copyOf(this.getPassengers())) {
+            passenger.stopRiding();
+            Vec3 platform = passenger instanceof LivingEntity rider ? platformBeside(rider) : null;
+            if (platform != null) {
+                passenger.teleportTo(platform.x, platform.y, platform.z);
+            }
+        }
+    }
+
+    private Vec3 platformBeside(LivingEntity rider) {
+        Direction right = Direction.fromYRot(this.getPathYaw()).getClockWise();
+        for (int dy : new int[]{0, 1, -1}) {
+            for (Direction side : new Direction[]{right, right.getOpposite()}) {
+                BlockPos pos = this.blockPosition().relative(side).above(dy);
+                double floor = this.level().getBlockFloorHeight(pos);
+                if (!DismountHelper.isBlockFloorValid(floor)) {
+                    continue;
+                }
+
+                Vec3 spot = Vec3.upFromBottomCenterOf(pos, floor);
+                if (DismountHelper.canDismountTo(this.level(), spot, rider, Pose.STANDING)) {
+                    return spot;
+                }
+            }
+        }
+
+        return null;
     }
 
     @Override

@@ -43,7 +43,8 @@ looks up in the world:
 - points, nodes, cumulative arc, loop flag and loop start arc;
 - stations, bumps and junctions with their resolved settings;
 - per station, the nearest speaker position;
-- per junction, the nearest station block used for priority;
+- per junction, the nearest station block used for priority and whether the
+  train's approach yields;
 - the reverse path from the end rail, so a terminus turn-around switches to a
   baked path instead of walking rails from the lead.
 
@@ -57,8 +58,8 @@ unloaded chunk keeps the old path and retries later.
 Each baked path keeps the set of chunks it runs through. A mixin on
 `ServerWorld.onBlockStateChanged` marks a path dirty when a rail, marker,
 speaker or junction block changes in one of those chunks; dirty paths rebake
-at most once a second. Block entity edits through `MetroNetworking` and the
-`/metro station` commands mark the path dirty directly. Blocks in unloaded
+at most once a second. Block entity edits through `MetroNetworking`
+mark the path dirty directly. Blocks in unloaded
 chunks cannot change, so a baked path stays correct while nobody is near it.
 
 On rebake a running train keeps its place by mapping its head to the same

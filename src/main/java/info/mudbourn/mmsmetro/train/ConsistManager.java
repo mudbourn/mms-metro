@@ -92,6 +92,11 @@ public final class ConsistManager {
         return InteractionResult.SUCCESS;
     }
 
+    public static boolean isOutOfService(ServerLevel world, MetroCarEntity car) {
+        Consist train = MetroState.of(world).train(car.getConsistId());
+        return train != null && train.yard() != null;
+    }
+
     // Fuels or switches a furnace car for a player's right-click; true when the click was used.
     public static boolean useFurnace(ServerLevel world, MetroCarEntity car, Player player, InteractionHand hand) {
         Consist train = MetroState.of(world).train(car.getConsistId());
@@ -560,6 +565,11 @@ public final class ConsistManager {
         state.grid().rebuild(state.trains());
         for (Consist consist : new ArrayList<>(state.trains())) {
             consist.tick();
+
+            if (!state.hasTrain(consist)) {
+                continue;
+            }
+
             consist.syncViews();
             consist.tickRedraw(world.getServer().getPlayerList().getSimulationDistance());
         }

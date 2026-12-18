@@ -10,6 +10,7 @@ import info.mudbourn.mmsmetro.train.Fuel;
 import info.mudbourn.mmsmetro.train.TrainParts;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import net.minecraft.core.BlockPos;
@@ -24,6 +25,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -145,6 +147,25 @@ public class CirculationBlockEntity extends BaseContainerBlockEntity implements 
             this.lastChange = now;
         }
         return now - this.lastChange >= ticks;
+    }
+
+    public boolean store(List<ItemStack> stacks) {
+        SimpleContainer stock = new SimpleContainer(SLOTS);
+        for (int slot = 0; slot < SLOTS; slot++) {
+            stock.setItem(slot, getItem(slot).copy());
+        }
+
+        for (ItemStack stack : stacks) {
+            if (!stock.addItem(stack).isEmpty()) {
+                return false;
+            }
+        }
+
+        for (int slot = 0; slot < SLOTS; slot++) {
+            setItem(slot, stock.getItem(slot));
+        }
+
+        return true;
     }
 
     public LongSet route() {
