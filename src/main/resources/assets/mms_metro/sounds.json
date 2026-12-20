@@ -1,24 +1,28 @@
 {
   "train_incoming": {
     "category": "neutral",
+    "subtitle": "subtitles.mms_metro.train_incoming",
     "sounds": [
       "mms_metro:train_incoming"
     ]
   },
   "arrival": {
     "category": "neutral",
+    "subtitle": "subtitles.mms_metro.arrival",
     "sounds": [
       "mms_metro:arrival"
     ]
   },
   "buffer_wait": {
     "category": "neutral",
+    "subtitle": "subtitles.mms_metro.buffer_wait",
     "sounds": [
       "mms_metro:buffer_wait"
     ]
   },
   "departure": {
     "category": "neutral",
+    "subtitle": "subtitles.mms_metro.departure",
     "sounds": [
       "mms_metro:departure"
     ]
