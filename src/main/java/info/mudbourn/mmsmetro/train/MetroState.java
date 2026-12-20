@@ -61,6 +61,8 @@ public final class MetroState extends SavedData {
     // Departure logs per terminus station, kept in memory to space departures evenly.
     private final Map<Long, TerminusLog> termini = new HashMap<>();
 
+    private final Map<BlockPos, Integer> arrivals = new HashMap<>();
+
     // The line each circulation block releases trains onto, kept baked while the block stands.
     private final Map<BlockPos, HeldLine> held = new HashMap<>();
 
@@ -172,6 +174,22 @@ public final class MetroState extends SavedData {
     // The departure log of the terminus at a station block.
     TerminusLog terminus(BlockPos pos) {
         return this.termini.computeIfAbsent(pos.asLong(), key -> new TerminusLog());
+    }
+
+    int countArrival(BlockPos terminus, int most) {
+        int count = Math.min(
+            most,
+            this.arrivals.getOrDefault(terminus, 0) + 1
+        );
+        this.arrivals.put(terminus.immutable(), count);
+        setDirty();
+
+        return count;
+    }
+
+    void clearArrivals(BlockPos terminus) {
+        this.arrivals.remove(terminus);
+        setDirty();
     }
 
     void addTrain(Consist train) {
@@ -487,6 +505,16 @@ public final class MetroState extends SavedData {
             heldList.add(depot);
         }
         nbt.put("Depots", heldList);
+
+        ListTag arrivalList = new ListTag();
+        this.arrivals.forEach((pos, count) -> {
+            CompoundTag arrival = new CompoundTag();
+            arrival.putLong("Pos", pos.asLong());
+            arrival.putInt("Count", count);
+            arrivalList.add(arrival);
+        });
+        nbt.put("Arrivals", arrivalList);
+
         if (this.straysMigrated) {
             nbt.putBoolean("StraysMigrated", true);
         }
@@ -509,6 +537,16 @@ public final class MetroState extends SavedData {
                 HeldLine.fromNbt(depot)
             );
         }
+
+        ListTag arrivalList = nbt.getListOrEmpty("Arrivals");
+        for (int i = 0; i < arrivalList.size(); i++) {
+            CompoundTag arrival = arrivalList.getCompoundOrEmpty(i);
+            state.arrivals.put(
+                BlockPos.of(arrival.getLongOr("Pos", 0L)),
+                arrival.getIntOr("Count", 0)
+            );
+        }
+
         ListTag trainList = nbt.getListOrEmpty("Trains");
         for (int i = 0; i < trainList.size(); i++) {
             CompoundTag trainNbt = trainList.getCompoundOrEmpty(i);

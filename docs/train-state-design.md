@@ -27,6 +27,7 @@ so its views stay loaded.
   timer, `nextStationIndex`, `firedThroughArc`, ease-down fields, buffer hold,
   depart timer, `ringCommitted`, car count, and HUD identity (line, direction,
   colour).
+- `arrivals`: trains counted at each terminus since one last ran on to a depot.
 - `pendingWaves`: circulate waves, triggered by a consist id and arc instead of
   a lead entity reference.
 

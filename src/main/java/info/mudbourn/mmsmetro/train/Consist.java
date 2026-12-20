@@ -40,6 +40,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 // One train as saved data: the lead advances by arc-length along a baked path, stops and dwells at each station, and followers trail at a fixed spacing; car entities are views of it.
 public final class Consist {
@@ -102,7 +103,11 @@ public final class Consist {
 
     private static final double YARD_REACH = 512.0;
 
-    private static final int YARD_ODDS = 4;
+    private static final int YARD_INTERVAL = 3;
+
+    private static final int SIGNAL_INTERVAL = 10;
+
+    private static final int SIGNAL_MARGIN = 20;
 
     // Blocks from a terminus within which an inbound train makes a departure skip its spacing hold.
     private static final double INBOUND_REACH = 64.0;
@@ -184,6 +189,10 @@ public final class Consist {
     private boolean reverseAfterDwell;
 
     private boolean called;
+
+    private boolean signalled;
+
+    private int holdTicks;
 
     private BlockPos yard;
 
@@ -1314,7 +1323,15 @@ public final class Consist {
             return false;
         }
 
-        if (this.yard != null || station.name().isEmpty() || this.world.getRandom().nextInt(YARD_ODDS) != 0) {
+        if (this.yard != null || station.name().isEmpty()) {
+            return true;
+        }
+
+        int arrivals = this.state.countArrival(
+            station.pos(),
+            YARD_INTERVAL
+        );
+        if (arrivals < YARD_INTERVAL) {
             return true;
         }
 
@@ -1322,6 +1339,8 @@ public final class Consist {
         if (beyond == null) {
             return true;
         }
+
+        this.state.clearArrivals(station.pos());
 
         this.yard = beyond;
         this.passedTerminal = station.name();
@@ -1450,6 +1469,7 @@ public final class Consist {
                 this.lastServed = served.pos();
                 this.sinceServed = 0.0;
                 this.called = true;
+                this.signalled = false;
             }
             if (this.reverseAfterDwell) {
                 if (!reverse(true)) {
@@ -1464,6 +1484,10 @@ public final class Consist {
             this.phase = Phase.RUNNING;
             this.announcement = buildDepartAnnouncement();
             return;
+        }
+
+        if (awaitsSignal() && this.world.getGameTime() % SIGNAL_INTERVAL == 0) {
+            checkSignal();
         }
 
         if (this.dwellTimer > 0) {
@@ -1498,6 +1522,11 @@ public final class Consist {
             return;
         }
 
+        if (awaitsSignal()) {
+            this.waitReason = "waiting for the next train to approach";
+            return;
+        }
+
         if (!Double.isInfinite(blockingTrainHoldArc())) {
             this.heldAtPlatform = true;
             this.waitReason = "held at the platform by a train ahead";
@@ -1506,7 +1535,7 @@ public final class Consist {
             return;
         }
 
-        if (this.reverseAfterDwell && holdForInterval()) {
+        if (this.reverseAfterDwell && !this.signalled && holdForInterval()) {
             return;
         }
 
@@ -1522,6 +1551,63 @@ public final class Consist {
         applyDepartureDirection(nextStation());
         this.departing = true;
         this.departTimer = DEPART_DELAY_TICKS;
+    }
+
+    private boolean awaitsSignal() {
+        return this.phase == Phase.DWELLING
+            && this.depot != null
+            && !this.called
+            && !this.signalled;
+    }
+
+    private void checkSignal() {
+        PathStation here = nextStation();
+        double soonest = Double.POSITIVE_INFINITY;
+        if (here != null) {
+            for (Consist other : this.state.trains()) {
+                if (other != this) {
+                    soonest = Math.min(
+                        soonest,
+                        other.ticksUntilCall(here, this)
+                    );
+                }
+            }
+        }
+
+        double lead = DEPART_DELAY_TICKS + runTicks(trainLength(), 0.0) + SIGNAL_MARGIN;
+        this.signalled = Double.isInfinite(soonest) || soonest <= lead;
+        this.holdTicks = this.signalled ? 0 : (int) (soonest - lead);
+    }
+
+    private double ticksUntilCall(PathStation station, Consist waiting) {
+        if (this.lost || !isPowered() || this.yard != null || awaitsSignal()) {
+            return Double.POSITIVE_INFINITY;
+        }
+
+        PathStation next = nextStation();
+        boolean stopped = this.stuckTicks > 0;
+        boolean heldOutside = this.phase == Phase.RUNNING && next != null && sharesStop(next, station);
+        if (stopped && (this.blocker == waiting || heldOutside)) {
+            return 0.0;
+        }
+
+        return visits(stop -> sharesStop(stop, station), 2).stream()
+            .filter(visit -> !visit.atPlatform())
+            .mapToDouble(Visit::ticks)
+            .findFirst()
+            .orElse(Double.POSITIVE_INFINITY);
+    }
+
+    private static boolean sharesStop(PathStation a, PathStation b) {
+        if (a.pos().equals(b.pos())) {
+            return true;
+        }
+
+        boolean sameLine = a.line().isEmpty()
+            || b.line().isEmpty()
+            || a.line().equalsIgnoreCase(b.line());
+
+        return sameLine && !a.name().isEmpty() && a.name().equalsIgnoreCase(b.name());
     }
 
     // True while the train waits at a terminus so departures from it stay an even share of the round trip apart.
@@ -2122,6 +2208,10 @@ public final class Consist {
 
     // Predicts the next calls at a station block by walking the route, timing each run from stop to stop with acceleration and braking, and counting dwells, loop laps and turn-arounds onto baked reverse paths.
     public List<Visit> upcomingVisits(BlockPos stationPos, int max) {
+        return visits(station -> station.pos().equals(stationPos), max);
+    }
+
+    private List<Visit> visits(Predicate<PathStation> wanted, int max) {
         List<Visit> visits = new ArrayList<>();
         RailPath walk = this.path;
         double x = this.headArc;
@@ -2132,7 +2222,7 @@ public final class Consist {
         String label = this.currentDirection;
         PathStation here = nextStation();
         if (this.phase == Phase.DWELLING && here != null) {
-            if (here.pos().equals(stationPos)) {
+            if (wanted.test(here)) {
                 visits.add(new Visit(
                     0.0,
                     label,
@@ -2189,7 +2279,7 @@ public final class Consist {
             run = 0.0;
             startSpeed = 0.0;
             x = stopArc(walk, stop);
-            if (stop.pos().equals(stationPos)) {
+            if (wanted.test(stop)) {
                 visits.add(new Visit(
                     ticks,
                     label,
@@ -2282,7 +2372,7 @@ public final class Consist {
         if (this.phase != Phase.DWELLING) {
             return 0;
         }
-        return this.departing ? this.departTimer : this.dwellTimer + DEPART_DELAY_TICKS;
+        return this.departing ? this.departTimer : Math.max(this.dwellTimer, this.holdTicks) + DEPART_DELAY_TICKS;
     }
 
     // True while the train is running between stops rather than dwelling at one.
@@ -2373,6 +2463,7 @@ public final class Consist {
         nbt.putDouble("FiredThrough", this.firedThroughArc);
         nbt.putBoolean("ReverseAfterDwell", this.reverseAfterDwell);
         nbt.putBoolean("Called", this.called);
+        nbt.putBoolean("Signalled", this.signalled);
         nbt.putString("PassedTerminal", this.passedTerminal);
         if (this.yard != null) {
             nbt.putLong("Yard", this.yard.asLong());
@@ -2419,6 +2510,7 @@ public final class Consist {
         consist.firedThroughArc = nbt.getDoubleOr("FiredThrough", consist.headArc);
         consist.reverseAfterDwell = nbt.getBooleanOr("ReverseAfterDwell", false);
         consist.called = nbt.getBooleanOr("Called", true);
+        consist.signalled = nbt.getBooleanOr("Signalled", false);
         consist.passedTerminal = nbt.getStringOr("PassedTerminal", "");
         consist.yard = nbt.getLong("Yard").map(BlockPos::of).orElse(null);
         consist.approachBraking = nbt.getBooleanOr("ApproachBraking", false);
