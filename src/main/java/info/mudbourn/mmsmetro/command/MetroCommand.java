@@ -13,6 +13,7 @@ import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.Consist;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.Decommission;
 import info.mudbourn.mmsmetro.train.Dispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -78,6 +79,9 @@ public final class MetroCommand {
                         .executes(context -> config(context.getSource(),
                             StringArgumentType.getString(context, "key"),
                             StringArgumentType.getString(context, "value"))))))
+            .then(Commands.literal("decommission")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .executes(context -> decommission(context.getSource())))
             .then(buildStationTree()));
     }
 
@@ -295,8 +299,42 @@ public final class MetroCommand {
             + ", dwell=" + s.getDwellTicks()
             + ", terminus=" + terminusInfo(s)
             + ", hub=" + s.isHub()
-            + ", transfer=" + s.getTransferLine();
+            + ", transfer=" + s.getTransferLine()
+            + ", decommission=" + s.getDecommissionEvery()
+            + ". " + Decommission.status(source.getLevel(), s).text();
         source.sendSuccess(() -> MetroAlerts.line(MetroAlerts.Tag.STATION, GlobalPos.of(source.getLevel().dimension(), s.getBlockPos()), info), false);
+        return 1;
+    }
+
+    private static int decommission(CommandSourceStack source) {
+        StationBlockEntity station = targetedStation(source);
+        if (station == null) {
+            source.sendFailure(MetroAlerts.line(
+                MetroAlerts.Tag.ERROR,
+                "Look at the station block whose next train should be decommissioned."
+            ));
+            return 0;
+        }
+
+        Decommission.Status status = Decommission.request(
+            source.getLevel(),
+            station
+        );
+        if (!status.active()) {
+            source.sendFailure(MetroAlerts.line(
+                MetroAlerts.Tag.ERROR,
+                status.text()
+            ));
+            return 0;
+        }
+
+        source.sendSuccess(
+            () -> MetroAlerts.line(
+                MetroAlerts.Tag.STATION,
+                status.text()
+            ),
+            true
+        );
         return 1;
     }
 

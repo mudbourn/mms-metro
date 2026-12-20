@@ -34,5 +34,11 @@ void main() {
 
     color *= vertexColor;
 
+#ifdef FILL_BEHIND
+    if (!gl_FrontFacing) {
+        color = vec4(0.0, 0.0, 0.0, 1.0);
+    }
+#endif
+
     fragColor = vec4(mix(color.rgb, FogColor, max(air, edge)), color.a);
 }

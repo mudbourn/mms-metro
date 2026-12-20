@@ -388,6 +388,7 @@ public final class RailPath {
                 this.stations.add(new PathStation(
                     this.cumulative[mark.nodeIndex],
                     mark.dwellTicks,
+                    mark.decommissionEvery,
                     mark.pos,
                     mark.terminus,
                     mark.through,
@@ -454,6 +455,7 @@ public final class RailPath {
     private record StationMark(
         int nodeIndex,
         int dwellTicks,
+        int decommissionEvery,
         BlockPos pos,
         boolean terminus,
         boolean through,
@@ -820,6 +822,7 @@ public final class RailPath {
             outStations.add(new StationMark(
                 index,
                 station.dwellTicks(),
+                station.decommissionEvery(),
                 station.pos(),
                 station.terminus(),
                 station.through(),
@@ -1009,6 +1012,7 @@ public final class RailPath {
     private static StationMark readStationMark(Walk walk, List<BlockPos> nodes, BlockPos best, int nodeIndex) {
         Level world = walk.world;
         int dwell = 100;
+        int decommissionEvery = StationBlockEntity.DEFAULT_DECOMMISSION;
         boolean terminus = false;
         boolean through = false;
         String name = "";
@@ -1022,6 +1026,7 @@ public final class RailPath {
         BlockEntity be = world.getBlockEntity(best);
         if (be instanceof StationBlockEntity station) {
             dwell = station.getDwellTicks();
+            decommissionEvery = station.getDecommissionEvery();
             through = station.getTerminusMode() == TerminusMode.ONE_WAY
                 && !runsToward(nodes, nodeIndex, station.getTurnedHeading());
             terminus = station.isTerminus() && !through;
@@ -1040,6 +1045,7 @@ public final class RailPath {
         return new StationMark(
             nodeIndex,
             dwell,
+            decommissionEvery,
             best,
             terminus,
             through,

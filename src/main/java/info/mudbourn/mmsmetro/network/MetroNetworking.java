@@ -12,6 +12,7 @@ import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.path.RailPath;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.Decommission;
 import info.mudbourn.mmsmetro.train.Dispatcher;
 import info.mudbourn.mmsmetro.train.MetroState;
 import io.netty.buffer.ByteBuf;
@@ -58,7 +59,9 @@ public final class MetroNetworking {
         TerminusMode terminus,
         Direction turnedHeading,
         List<Direction> headings,
-        int dwell) implements CustomPacketPayload {
+        int dwell,
+        int decommissionEvery,
+        String decommissionStatus) implements CustomPacketPayload {
 
         public static final Type<OpenStationScreen> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "open_station"));
@@ -77,6 +80,8 @@ public final class MetroNetworking {
                 buf.writeEnum(v.turnedHeading);
                 HEADINGS_CODEC.encode(buf, v.headings);
                 buf.writeVarInt(v.dwell);
+                buf.writeVarInt(v.decommissionEvery);
+                buf.writeUtf(v.decommissionStatus);
             },
             buf -> new OpenStationScreen(
                 buf.readBlockPos(),
@@ -91,7 +96,9 @@ public final class MetroNetworking {
                 buf.readEnum(TerminusMode.class),
                 buf.readEnum(Direction.class),
                 HEADINGS_CODEC.decode(buf),
-                buf.readVarInt()));
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readUtf()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -111,7 +118,8 @@ public final class MetroNetworking {
         boolean hub,
         TerminusMode terminus,
         Direction turnedHeading,
-        int dwell) implements CustomPacketPayload {
+        int dwell,
+        int decommissionEvery) implements CustomPacketPayload {
 
         public static final Type<StationEdit> ID =
             new Type<>(Identifier.fromNamespaceAndPath(MmsMetro.MOD_ID, "station_edit"));
@@ -129,6 +137,7 @@ public final class MetroNetworking {
                 buf.writeEnum(v.terminus);
                 buf.writeEnum(v.turnedHeading);
                 buf.writeVarInt(v.dwell);
+                buf.writeVarInt(v.decommissionEvery);
             },
             buf -> new StationEdit(
                 buf.readBlockPos(),
@@ -142,6 +151,7 @@ public final class MetroNetworking {
                 buf.readBoolean(),
                 buf.readEnum(TerminusMode.class),
                 buf.readEnum(Direction.class),
+                buf.readVarInt(),
                 buf.readVarInt()));
 
         @Override
@@ -376,7 +386,9 @@ public final class MetroNetworking {
             station.getTerminusMode(),
             station.getTurnedHeading(),
             ConsistManager.headingsAt(player.level(), pos),
-            station.getDwellTicks()));
+            station.getDwellTicks(),
+            station.getDecommissionEvery(),
+            Decommission.status(player.level(), station).text()));
     }
 
     // Sends the speed-bump editor to a player looking at a bump block, with the reachable stops' tether keys for the dropdown.
@@ -449,6 +461,7 @@ public final class MetroNetworking {
             station.setHub(edit.hub());
             station.setTerminus(edit.terminus(), edit.turnedHeading());
             station.setDwellTicks(Math.max(0, edit.dwell()));
+            station.setDecommissionEvery(edit.decommissionEvery());
             MetroState.markPathsDirty(world, edit.pos());
         }
     }

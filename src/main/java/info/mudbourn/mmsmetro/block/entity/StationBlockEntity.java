@@ -13,6 +13,10 @@ import net.minecraft.world.level.storage.ValueOutput;
 // Holds a station's editable identity: name, line, and dwell time.
 public class StationBlockEntity extends BlockEntity {
 
+    public static final int DEFAULT_DECOMMISSION = 3;
+
+    public static final int MAX_DECOMMISSION = 10;
+
     private String stationName = "";
 
     private String lineName = "";
@@ -35,6 +39,8 @@ public class StationBlockEntity extends BlockEntity {
     private String transferLine = "";
 
     private int dwellTicks = 100;
+
+    private int decommissionEvery = DEFAULT_DECOMMISSION;
 
     private TerminusMode terminusMode = TerminusMode.NONE;
 
@@ -145,6 +151,19 @@ public class StationBlockEntity extends BlockEntity {
         this.setChanged();
     }
 
+    public int getDecommissionEvery() {
+        return this.decommissionEvery;
+    }
+
+    public void setDecommissionEvery(int value) {
+        this.decommissionEvery = Math.clamp(
+            value,
+            0,
+            MAX_DECOMMISSION
+        );
+        this.setChanged();
+    }
+
     @Override
     protected void loadAdditional(ValueInput view) {
         super.loadAdditional(view);
@@ -157,6 +176,7 @@ public class StationBlockEntity extends BlockEntity {
         this.hub = view.getBooleanOr("Hub", false);
         this.transferLine = view.getStringOr("TransferLine", "");
         this.dwellTicks = view.getIntOr("DwellTicks", 100);
+        this.decommissionEvery = view.getIntOr("DecommissionEvery", DEFAULT_DECOMMISSION);
         this.terminusMode = view.getString("TerminusMode")
             .map(TerminusMode::byName)
             .orElse(view.getBooleanOr("Terminus", false) ? TerminusMode.TURNBACK : TerminusMode.NONE);
@@ -174,6 +194,7 @@ public class StationBlockEntity extends BlockEntity {
         view.putBoolean("Hub", this.hub);
         view.putString("TransferLine", this.transferLine);
         view.putInt("DwellTicks", this.dwellTicks);
+        view.putInt("DecommissionEvery", this.decommissionEvery);
         view.putString("TerminusMode", this.terminusMode.name());
     }
 }

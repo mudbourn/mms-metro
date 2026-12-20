@@ -50,7 +50,7 @@ public final class Dispatcher {
     // Most coal loaded into a released train, worth one coal block.
     private static final int COAL_PER_TRAIN = 8;
 
-    private static final int RETURN_REACH = 3;
+    static final int RETURN_REACH = 3;
 
     private static final int COLLECT_GAP_TICKS = 20;
 
@@ -70,6 +70,16 @@ public final class Dispatcher {
         }
 
         return null;
+    }
+
+    static String refusal(ServerLevel world, Consist train, BlockPos pos) {
+        if (train.owner() == null) {
+            return "the train has no owner";
+        }
+
+        return train.owner().equals(CirculationIndex.owner(world, pos))
+            ? "the train belongs to " + CirculationIndex.name(world, train.depot())
+            : "the train and the depot have different owners";
     }
 
     static boolean takeBack(ServerLevel world, Consist train, BlockPos pos) {

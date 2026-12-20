@@ -57,6 +57,7 @@ final class VeilView implements AutoCloseable {
         "veil_mask",
         "veil"
     )
+        .withCull(false)
         .withDepthStencilState(NEAREST)
         .build();
 
@@ -87,13 +88,17 @@ final class VeilView implements AutoCloseable {
         "veil_solid",
         0.5F,
         ColorTargetState.DEFAULT
-    );
+    )
+        .withCull(false)
+        .withShaderDefine("FILL_BEHIND")
+        .build();
 
     private static final RenderPipeline TRANSLUCENT = terrainPipeline(
         "veil_translucent",
         0.1F,
         new ColorTargetState(BlendFunction.TRANSLUCENT)
-    );
+    )
+        .build();
 
     private static final RenderPipeline WINDOW = facePipeline(
         "veil_window",
@@ -476,11 +481,10 @@ final class VeilView implements AutoCloseable {
                 DefaultVertexFormat.POSITION
             )
             .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-            .withCull(false)
             .withColorTargetState(ColorTargetState.DEFAULT);
     }
 
-    private static RenderPipeline terrainPipeline(String name, float cutout, ColorTargetState color) {
+    private static RenderPipeline.Builder terrainPipeline(String name, float cutout, ColorTargetState color) {
         return pipeline(name)
             .withVertexShader(id("core/veil_terrain"))
             .withFragmentShader(id("core/veil_terrain"))
@@ -498,8 +502,7 @@ final class VeilView implements AutoCloseable {
             )
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withColorTargetState(color)
-            .withDepthStencilState(NEAREST)
-            .build();
+            .withDepthStencilState(NEAREST);
     }
 
     private static RenderPipeline.Builder pipeline(String name) {

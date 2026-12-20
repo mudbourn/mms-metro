@@ -63,6 +63,8 @@ public final class MetroState extends SavedData {
 
     private final Map<BlockPos, Integer> arrivals = new HashMap<>();
 
+    private final Map<BlockPos, String> refusals = new HashMap<>();
+
     // The line each circulation block releases trains onto, kept baked while the block stands.
     private final Map<BlockPos, HeldLine> held = new HashMap<>();
 
@@ -189,7 +191,36 @@ public final class MetroState extends SavedData {
 
     void clearArrivals(BlockPos terminus) {
         this.arrivals.remove(terminus);
+        this.refusals.remove(terminus);
         setDirty();
+    }
+
+    int arrivals(BlockPos terminus) {
+        return this.arrivals.getOrDefault(terminus, 0);
+    }
+
+    void callForDecommission(BlockPos terminus, int every) {
+        this.arrivals.put(
+            terminus.immutable(),
+            every
+        );
+        this.refusals.remove(terminus);
+        setDirty();
+    }
+
+    void refuse(BlockPos terminus, String reason) {
+        this.refusals.put(
+            terminus.immutable(),
+            reason
+        );
+    }
+
+    String refusal(BlockPos terminus) {
+        return this.refusals.getOrDefault(terminus, "");
+    }
+
+    Collection<RailPath> paths() {
+        return this.paths.values();
     }
 
     void addTrain(Consist train) {

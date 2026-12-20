@@ -101,10 +101,6 @@ public final class Consist {
 
     private static final int COLLECT_TICKS = 40;
 
-    private static final double YARD_REACH = 512.0;
-
-    private static final int YARD_INTERVAL = 3;
-
     private static final int SIGNAL_INTERVAL = 10;
 
     private static final int SIGNAL_MARGIN = 20;
@@ -455,6 +451,7 @@ public final class Consist {
             + " cars=" + liveViews() + "/" + this.carCount
             + " " + this.phase.name().toLowerCase()
             + " arc=" + Math.round(this.headArc) + "/" + Math.round(this.path.length())
+            + (this.yard != null ? " going to depot" : "")
             + (this.lost ? " LOST (track removed under the train)" : "")
             + (stuckSeconds() > 0 ? " waiting " + stuckSeconds() + "s (" + this.waitReason + ")" : "");
     }
@@ -1306,7 +1303,7 @@ public final class Consist {
         boolean last = this.nextStationIndex >= stations.size() - 1;
         boolean home = this.yard == null
             && !this.passedTerminal.isEmpty()
-            && station.name().equalsIgnoreCase(this.passedTerminal);
+            && terminalKey(station).equalsIgnoreCase(this.passedTerminal);
         if (home) {
             this.passedTerminal = "";
         }
@@ -1323,69 +1320,45 @@ public final class Consist {
             return false;
         }
 
-        if (this.yard != null || station.name().isEmpty()) {
+        int every = station.decommissionEvery();
+        if (this.yard != null || every == 0) {
             return true;
         }
 
         int arrivals = this.state.countArrival(
             station.pos(),
-            YARD_INTERVAL
+            every
         );
-        if (arrivals < YARD_INTERVAL) {
+        if (arrivals < every) {
             return true;
         }
 
-        BlockPos beyond = yardBeyond(station);
-        if (beyond == null) {
+        Decommission.Route route = Decommission.beyond(
+            this.world,
+            this.path,
+            this.nextStationIndex,
+            trainLength(),
+            this
+        );
+        boolean blocked = route.depot() != null && !trackClearTo(route.turnArc());
+        if (route.depot() == null || blocked) {
+            this.state.refuse(
+                station.pos(),
+                blocked ? "another train was on the way to the depot" : route.problem()
+            );
             return true;
         }
 
         this.state.clearArrivals(station.pos());
 
-        this.yard = beyond;
-        this.passedTerminal = station.name();
+        this.yard = route.depot();
+        this.passedTerminal = terminalKey(station);
 
         return false;
     }
 
-    private BlockPos yardBeyond(PathStation terminal) {
-        List<PathStation> stations = this.path.stations();
-        if (this.path.isLoop()) {
-            return null;
-        }
-
-        for (int i = this.nextStationIndex + 1; i < stations.size(); i++) {
-            PathStation stop = stations.get(i);
-            boolean sameLine = stop.line().isEmpty()
-                || terminal.line().isEmpty()
-                || stop.line().equalsIgnoreCase(terminal.line());
-            if (!sameLine || stop.arc() - terminal.arc() > YARD_REACH) {
-                return null;
-            }
-
-            BlockPos depot = Dispatcher.depotFor(
-                this.world,
-                this,
-                stop.pos()
-            );
-            if (depot != null) {
-                double turn = stopArc(
-                    this.path,
-                    stations.subList(i, stations.size()).stream()
-                        .filter(PathStation::terminus)
-                        .findFirst()
-                        .orElse(stations.get(stations.size() - 1))
-                );
-
-                return this.path.turnsAt(turn) && trackClearTo(turn) ? depot : null;
-            }
-
-            if (stop.terminus()) {
-                return null;
-            }
-        }
-
-        return null;
+    private static String terminalKey(PathStation station) {
+        return station.name().isEmpty() ? station.pos().toShortString() : station.name();
     }
 
     private boolean trackClearTo(double arc) {

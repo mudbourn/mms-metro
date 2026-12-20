@@ -155,7 +155,12 @@ public final class CirculationIndex extends SavedData {
         return of(world).depots.containsKey(pos);
     }
 
-    // The owner of the block at a position, or null when it has none.
+    public static String name(ServerLevel world, BlockPos pos) {
+        Entry entry = of(world).depots.get(pos);
+
+        return entry == null ? "" : entry.name();
+    }
+
     @Nullable
     public static UUID owner(ServerLevel world, BlockPos pos) {
         Entry entry = of(world).depots.get(pos);

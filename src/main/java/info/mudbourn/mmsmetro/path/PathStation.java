@@ -1,11 +1,13 @@
 package info.mudbourn.mmsmetro.path;
 
+import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 
 public record PathStation(
     double arc,
     int dwellTicks,
+    int decommissionEvery,
     BlockPos pos,
     boolean terminus,
     boolean through,
@@ -23,6 +25,7 @@ public record PathStation(
         CompoundTag nbt = new CompoundTag();
         nbt.putDouble("Arc", this.arc);
         nbt.putInt("Dwell", this.dwellTicks);
+        nbt.putInt("Decommission", this.decommissionEvery);
         nbt.putLong("Pos", this.pos.asLong());
         nbt.putBoolean("Terminus", this.terminus);
         nbt.putBoolean("Through", this.through);
@@ -44,6 +47,7 @@ public record PathStation(
         return new PathStation(
             nbt.getDoubleOr("Arc", 0.0),
             nbt.getIntOr("Dwell", 0),
+            nbt.getIntOr("Decommission", StationBlockEntity.DEFAULT_DECOMMISSION),
             BlockPos.of(nbt.getLongOr("Pos", 0L)),
             nbt.getBooleanOr("Terminus", false),
             nbt.getBooleanOr("Through", false),

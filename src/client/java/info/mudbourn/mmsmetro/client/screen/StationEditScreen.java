@@ -1,11 +1,13 @@
 package info.mudbourn.mmsmetro.client.screen;
 
+import info.mudbourn.mmsmetro.block.entity.StationBlockEntity;
 import info.mudbourn.mmsmetro.block.entity.TerminusMode;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -15,6 +17,7 @@ import net.minecraft.world.item.DyeColor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 // The station editor: one field per station property, applied all at once when Done is pressed.
 public class StationEditScreen extends Screen {
@@ -41,21 +44,21 @@ public class StationEditScreen extends Screen {
     private TerminusChoice terminus;
     private Button hubButton;
     private DyeColor lineColor = DyeColor.WHITE;
+    private int decommissionEvery;
 
     public StationEditScreen(MetroNetworking.OpenStationScreen data) {
         super(Component.literal("Edit Station"));
         this.data = data;
         this.hub = data.hub();
         this.terminus = choice(data.terminus(), data.turnedHeading());
+        this.decommissionEvery = data.decommissionEvery();
     }
 
     @Override
     protected void init() {
-        // Two columns of fields, then the toggles and Done row beneath them.
         int leftX = this.width / 2 - FIELD_WIDTH - 8;
         int rightX = this.width / 2 + 8;
-        // Center the block vertically so it never runs off the bottom at high GUI scales.
-        int contentHeight = ROW_SPACING * 5 + 28;
+        int contentHeight = ROW_SPACING * 5 + 40;
         int top = Math.max(30, (this.height - contentHeight) / 2 + 10);
 
         int titleWidth = this.font.width(this.title);
@@ -104,10 +107,38 @@ public class StationEditScreen extends Screen {
                 (DyeColor dye) -> Component.literal("Line color: " + prettyName(dye)), this.lineColor)
             .withValues(DyeColor.values())
             .displayOnlyValue()
-            .create(leftX, colorY, FIELD_WIDTH * 2 + 16, FIELD_HEIGHT, Component.literal("Line color"),
+            .create(
+                leftX,
+                colorY,
+                FIELD_WIDTH,
+                FIELD_HEIGHT,
+                Component.literal("Line color"),
                 (button, value) -> this.lineColor = value));
 
-        int bottom = top + ROW_SPACING * 5 + 8;
+        this.addRenderableWidget(CycleButton.builder(
+                StationEditScreen::decommissionMessage,
+                this.decommissionEvery)
+            .withValues(IntStream.rangeClosed(0, StationBlockEntity.MAX_DECOMMISSION).boxed().toList())
+            .withTooltip(every -> Tooltip.create(Component.literal(
+                "At a terminus with a circulation block further along, how often a train goes on to it.")))
+            .displayOnlyValue()
+            .create(
+                rightX,
+                colorY,
+                FIELD_WIDTH,
+                FIELD_HEIGHT,
+                Component.literal("Decommission"),
+                (button, value) -> this.decommissionEvery = value));
+
+        this.addRenderableWidget(new MultiLineTextWidget(
+                leftX,
+                colorY + FIELD_HEIGHT + 5,
+                Component.literal(this.data.decommissionStatus()),
+                this.font)
+            .setMaxWidth(FIELD_WIDTH * 2 + 16)
+            .setMaxRows(2));
+
+        int bottom = top + ROW_SPACING * 5 + 20;
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
             .bounds(this.width / 2 - 154, bottom, 150, 20).build());
         this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
@@ -152,6 +183,14 @@ public class StationEditScreen extends Screen {
             sb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
         }
         return sb.toString();
+    }
+
+    private static Component decommissionMessage(int every) {
+        return Component.literal("Decommission: " + switch (every) {
+            case 0 -> "never";
+            case 1 -> "every train";
+            default -> "1 in " + every + " trains";
+        });
     }
 
     private Component hubMessage() {
@@ -214,7 +253,8 @@ public class StationEditScreen extends Screen {
             this.hub,
             this.terminus.mode(),
             heading,
-            dwell));
+            dwell,
+            this.decommissionEvery));
         this.onClose();
     }
 

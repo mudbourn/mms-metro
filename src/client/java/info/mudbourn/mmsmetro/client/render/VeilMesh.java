@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 final class VeilMesh implements AutoCloseable {
 
@@ -119,17 +120,47 @@ final class VeilMesh implements AutoCloseable {
 
             AABB local = box.move(pos.subtract(this.origin));
 
-            for (int[] corner : CORNERS) {
-                this.addCorner(
+            boolean flipped = isFlipped(
+                local,
+                side
+            );
+
+            for (int i = 0; i < CORNERS.length; i++) {
+                int[] corner = CORNERS[flipped ? CORNERS.length - 1 - i : i];
+
+                Vec3 point = corner(
                     local,
                     side,
                     corner[0] == 1,
                     corner[1] == 1
                 );
+
+                this.builder.addVertex(
+                    (float) point.x,
+                    (float) point.y,
+                    (float) point.z
+                );
             }
         }
 
-        private void addCorner(AABB box, Direction side, boolean first, boolean second) {
+        private static boolean isFlipped(AABB box, Direction side) {
+            Vec3[] points = new Vec3[3];
+
+            for (int i = 0; i < points.length; i++) {
+                points[i] = corner(
+                    box,
+                    side,
+                    CORNERS[i][0] == 1,
+                    CORNERS[i][1] == 1
+                );
+            }
+
+            Vec3 normal = points[1].subtract(points[0]).cross(points[2].subtract(points[0]));
+
+            return normal.dot(Vec3.atLowerCornerOf(side.getUnitVec3i())) < 0.0;
+        }
+
+        private static Vec3 corner(AABB box, Direction side, boolean first, boolean second) {
             boolean outward = side.getAxisDirection() == Direction.AxisDirection.POSITIVE;
 
             boolean east = side.getAxis() == Direction.Axis.X ? outward : first;
@@ -142,10 +173,10 @@ final class VeilMesh implements AutoCloseable {
 
             boolean south = side.getAxis() == Direction.Axis.Z ? outward : second;
 
-            this.builder.addVertex(
-                (float) (east ? box.maxX : box.minX),
-                (float) (up ? box.maxY : box.minY),
-                (float) (south ? box.maxZ : box.minZ)
+            return new Vec3(
+                east ? box.maxX : box.minX,
+                up ? box.maxY : box.minY,
+                south ? box.maxZ : box.minZ
             );
         }
     }
