@@ -176,7 +176,7 @@ record SnapshotMesher(
 
                 blocks.tesselateBlock(
                     (x, y, z, quad, instance) -> {
-                        boolean clear = quad.materialInfo().layer() == ChunkSectionLayer.TRANSLUCENT;
+                        boolean clear = !state.isSolidRender() || quad.materialInfo().layer() == ChunkSectionLayer.TRANSLUCENT;
 
                         (clear ? translucent : solid).builder.putBlockBakedQuad(
                             x,

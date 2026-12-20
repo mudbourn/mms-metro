@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.VeilDimension;
 import info.mudbourn.mmsmetro.network.VeilNetworking;
+import info.mudbourn.mmsmetro.veil.VeilFeed;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -43,6 +44,12 @@ final class VeilSnapshot implements AutoCloseable {
 
     private final PalettedContainerFactory factory;
 
+    private final int pivotX;
+
+    private final int pivotZ;
+
+    private final double scale;
+
     private final int offsetX;
 
     private final int shiftY;
@@ -80,6 +87,12 @@ final class VeilSnapshot implements AutoCloseable {
 
         this.factory = level.palettedContainerFactory();
 
+        this.pivotX = opened.pivotX();
+
+        this.pivotZ = opened.pivotZ();
+
+        this.scale = opened.scale();
+
         this.offsetX = opened.offsetX();
 
         this.shiftY = opened.shiftY();
@@ -94,7 +107,9 @@ final class VeilSnapshot implements AutoCloseable {
         );
     }
 
-    void tick(BlockPos anchor, Vec3 eye, int renderDistance, SnapshotMesher current) {
+    void tick(BlockPos anchor, Vec3 realEye, int renderDistance, SnapshotMesher current) {
+        Vec3 eye = this.seen(realEye);
+
         ChunkPos previous = this.center;
 
         this.center = new ChunkPos(
@@ -190,7 +205,23 @@ final class VeilSnapshot implements AutoCloseable {
         );
     }
 
-    List<SnapshotMesh> visible(Frustum frustum) {
+    Vec3 seen(Vec3 eye) {
+        return new Vec3(
+            VeilFeed.scaled(
+                eye.x,
+                this.pivotX,
+                this.scale
+            ),
+            eye.y,
+            VeilFeed.scaled(
+                eye.z,
+                this.pivotZ,
+                this.scale
+            )
+        );
+    }
+
+    List<SnapshotMesh> visible(Frustum frustum, Vec3 lag) {
         List<SnapshotMesh> visible = new ArrayList<>();
 
         if (this.center == null) {
@@ -206,9 +237,9 @@ final class VeilSnapshot implements AutoCloseable {
 
             boolean seen = frustum.isVisible(
                 mesh.bounds().move(
-                    -SectionPos.sectionToBlockCoord(this.offsetX),
+                    lag.x - SectionPos.sectionToBlockCoord(this.offsetX),
                     -this.shiftY,
-                    -SectionPos.sectionToBlockCoord(this.offsetZ)
+                    lag.z - SectionPos.sectionToBlockCoord(this.offsetZ)
                 )
             );
 
