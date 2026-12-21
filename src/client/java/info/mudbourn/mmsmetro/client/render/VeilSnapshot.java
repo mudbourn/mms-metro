@@ -4,11 +4,11 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import info.mudbourn.mmsmetro.MmsMetro;
 import info.mudbourn.mmsmetro.block.VeilDimension;
 import info.mudbourn.mmsmetro.network.VeilNetworking;
-import info.mudbourn.mmsmetro.veil.VeilFeed;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -43,12 +43,6 @@ final class VeilSnapshot implements AutoCloseable {
     private final DimensionType type;
 
     private final PalettedContainerFactory factory;
-
-    private final int pivotX;
-
-    private final int pivotZ;
-
-    private final double scale;
 
     private final int offsetX;
 
@@ -87,12 +81,6 @@ final class VeilSnapshot implements AutoCloseable {
 
         this.factory = level.palettedContainerFactory();
 
-        this.pivotX = opened.pivotX();
-
-        this.pivotZ = opened.pivotZ();
-
-        this.scale = opened.scale();
-
         this.offsetX = opened.offsetX();
 
         this.shiftY = opened.shiftY();
@@ -107,9 +95,7 @@ final class VeilSnapshot implements AutoCloseable {
         );
     }
 
-    void tick(BlockPos anchor, Vec3 realEye, int renderDistance, SnapshotMesher current) {
-        Vec3 eye = this.seen(realEye);
-
+    void tick(BlockPos anchor, Vec3 eye, int renderDistance, SnapshotMesher current) {
         ChunkPos previous = this.center;
 
         this.center = new ChunkPos(
@@ -205,23 +191,7 @@ final class VeilSnapshot implements AutoCloseable {
         );
     }
 
-    Vec3 seen(Vec3 eye) {
-        return new Vec3(
-            VeilFeed.scaled(
-                eye.x,
-                this.pivotX,
-                this.scale
-            ),
-            eye.y,
-            VeilFeed.scaled(
-                eye.z,
-                this.pivotZ,
-                this.scale
-            )
-        );
-    }
-
-    List<SnapshotMesh> visible(Frustum frustum, Vec3 lag) {
+    List<SnapshotMesh> visible(Frustum frustum) {
         List<SnapshotMesh> visible = new ArrayList<>();
 
         if (this.center == null) {
@@ -237,9 +207,9 @@ final class VeilSnapshot implements AutoCloseable {
 
             boolean seen = frustum.isVisible(
                 mesh.bounds().move(
-                    lag.x - SectionPos.sectionToBlockCoord(this.offsetX),
+                    -SectionPos.sectionToBlockCoord(this.offsetX),
                     -this.shiftY,
-                    lag.z - SectionPos.sectionToBlockCoord(this.offsetZ)
+                    -SectionPos.sectionToBlockCoord(this.offsetZ)
                 )
             );
 
@@ -460,7 +430,8 @@ final class VeilSnapshot implements AutoCloseable {
             this.type,
             pos,
             around,
-            this.mesher.biomeBlend()
+            this.mesher.biomeBlend(),
+            !Arrays.asList(around).contains(this.missing)
         );
     }
 

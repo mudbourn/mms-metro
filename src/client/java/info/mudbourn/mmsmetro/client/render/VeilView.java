@@ -406,9 +406,7 @@ final class VeilView implements AutoCloseable {
     }
 
     private static Scene scene(CameraRenderState camera, VeilSnapshot snapshot, VeilMesh faces, int id) {
-        Vec3 eye = snapshot.seen(camera.pos);
-
-        Vec3 base = snapshot.drawnOrigin().subtract(eye);
+        Vec3 base = snapshot.drawnOrigin().subtract(camera.pos);
 
         Matrix4f modelView = new Matrix4f(camera.viewRotationMatrix).translate(
             (float) base.x,
@@ -420,10 +418,7 @@ final class VeilView implements AutoCloseable {
 
         return new Scene(
             faces,
-            isSeen ? snapshot.visible(
-                camera.cullFrustum,
-                camera.pos.subtract(eye)
-            ) : List.of(),
+            isSeen ? snapshot.visible(camera.cullFrustum) : List.of(),
             RenderSystem.getDynamicUniforms().writeTransform(modelView),
             snapshot.writeAir(id)
         );

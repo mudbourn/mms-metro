@@ -60,9 +60,6 @@ public final class VeilNetworking {
     public record VeilOpened(
         VeilDimension dimension,
         ResourceKey<DimensionType> dimensionType,
-        int pivotX,
-        int pivotZ,
-        double scale,
         int offsetX,
         int shiftY,
         int offsetZ
@@ -76,12 +73,6 @@ public final class VeilNetworking {
 
                 buf.writeResourceKey(payload.dimensionType);
 
-                buf.writeVarInt(payload.pivotX);
-
-                buf.writeVarInt(payload.pivotZ);
-
-                buf.writeDouble(payload.scale);
-
                 buf.writeVarInt(payload.offsetX);
 
                 buf.writeVarInt(payload.shiftY);
@@ -91,9 +82,6 @@ public final class VeilNetworking {
             buf -> new VeilOpened(
                 buf.readEnum(VeilDimension.class),
                 buf.readResourceKey(Registries.DIMENSION_TYPE),
-                buf.readVarInt(),
-                buf.readVarInt(),
-                buf.readDouble(),
                 buf.readVarInt(),
                 buf.readVarInt(),
                 buf.readVarInt()

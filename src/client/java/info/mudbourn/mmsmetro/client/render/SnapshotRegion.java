@@ -32,7 +32,15 @@ final class SnapshotRegion implements BlockAndTintGetter {
 
     private final int blend;
 
-    SnapshotRegion(DimensionType type, ChunkPos center, SnapshotColumn[] columns, int blend) {
+    private final boolean whole;
+
+    SnapshotRegion(
+        DimensionType type,
+        ChunkPos center,
+        SnapshotColumn[] columns,
+        int blend,
+        boolean whole
+    ) {
         this.type = type;
 
         this.center = center;
@@ -40,6 +48,12 @@ final class SnapshotRegion implements BlockAndTintGetter {
         this.columns = columns;
 
         this.blend = blend;
+
+        this.whole = whole;
+    }
+
+    boolean isWhole() {
+        return this.whole;
     }
 
     ChunkPos center() {

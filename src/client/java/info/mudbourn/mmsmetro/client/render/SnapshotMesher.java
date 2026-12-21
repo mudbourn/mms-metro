@@ -68,12 +68,14 @@ record SnapshotMesher(
         BlockModelLighter.enableCaching();
 
         try {
-            this.fill(
-                region,
-                origin,
-                solid,
-                translucent
-            );
+            if (region.isWhole()) {
+                this.fill(
+                    region,
+                    origin,
+                    solid,
+                    translucent
+                );
+            }
 
             return new Result(
                 solid,

@@ -67,9 +67,6 @@ public final class VeilFeed {
 
     private record View(
         ResourceKey<Level> source,
-        int pivotX,
-        int pivotZ,
-        double scale,
         int offsetX,
         int offsetZ
     ) {
@@ -126,9 +123,6 @@ public final class VeilFeed {
 
         View view = new View(
             source.dimension(),
-            middle(payload.anchor().getX()),
-            middle(payload.anchor().getZ()),
-            scale,
             offset(
                 payload.anchor().getX(),
                 scale
@@ -152,9 +146,6 @@ public final class VeilFeed {
             new VeilOpened(
                 payload.dimension(),
                 target.dimensionTypeRegistration().unwrapKey().orElseThrow(),
-                view.pivotX,
-                view.pivotZ,
-                scale,
                 view.offsetX,
                 shift(
                     source,
@@ -204,16 +195,8 @@ public final class VeilFeed {
             && state.getValue(SpectralVeilBlock.DIMENSION) == dimension;
     }
 
-    public static double scaled(double position, int pivot, double scale) {
-        return pivot + (position - pivot) * scale;
-    }
-
-    private static int middle(int anchor) {
-        return Math.floorDiv(anchor, ANCHOR_GRID) * ANCHOR_GRID + ANCHOR_GRID / 2;
-    }
-
     private static int offset(int anchor, double scale) {
-        int middle = middle(anchor);
+        int middle = Math.floorDiv(anchor, ANCHOR_GRID) * ANCHOR_GRID + ANCHOR_GRID / 2;
 
         int mapped = (int) Math.floor(middle * scale);
 
@@ -241,25 +224,9 @@ public final class VeilFeed {
             return false;
         }
 
-        int seenX = SectionPos.blockToSectionCoord(
-            scaled(
-                player.getX(),
-                view.pivotX,
-                view.scale
-            )
-        );
+        int distanceX = Math.abs(player.chunkPosition().x() + view.offsetX - wanted.pos.x());
 
-        int seenZ = SectionPos.blockToSectionCoord(
-            scaled(
-                player.getZ(),
-                view.pivotZ,
-                view.scale
-            )
-        );
-
-        int distanceX = Math.abs(seenX + view.offsetX - wanted.pos.x());
-
-        int distanceZ = Math.abs(seenZ + view.offsetZ - wanted.pos.z());
+        int distanceZ = Math.abs(player.chunkPosition().z() + view.offsetZ - wanted.pos.z());
 
         return Math.max(distanceX, distanceZ) <= MAX_RADIUS + RADIUS_MARGIN;
     }
