@@ -18,6 +18,7 @@ import info.mudbourn.mmsmetro.picture.Pictures;
 import info.mudbourn.mmsmetro.station.CirculationIndex;
 import info.mudbourn.mmsmetro.station.StationIndex;
 import info.mudbourn.mmsmetro.train.ConsistManager;
+import info.mudbourn.mmsmetro.train.RideMilestones;
 import info.mudbourn.mmsmetro.veil.VeilFeed;
 import info.mudbourn.mmsmetro.world.SpawnGuard;
 import net.fabricmc.api.ModInitializer;
@@ -46,6 +47,7 @@ public class MmsMetro implements ModInitializer {
         ModSounds.register();
         ModParticles.register();
         ModTickets.register();
+        RideMilestones.register();
 
         ConsistManager.init();
         StationIndex.init();

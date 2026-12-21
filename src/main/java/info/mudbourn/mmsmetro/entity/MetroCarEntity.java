@@ -1,5 +1,6 @@
 package info.mudbourn.mmsmetro.entity;
 
+import info.mudbourn.mmsmetro.MetroAdvancements;
 import info.mudbourn.mmsmetro.registry.ModParticles;
 import info.mudbourn.mmsmetro.train.ConsistManager;
 import java.util.List;
@@ -12,6 +13,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -29,25 +31,20 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
-// A train car: a pure display entity driven by the consist, not vanilla physics.
 public class MetroCarEntity extends Entity {
 
-    // Position along the path in blocks.
     private static final EntityDataAccessor<Float> ARC_LENGTH =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
-    // Zero for the lead car, increasing toward the tail.
     private static final EntityDataAccessor<Integer> CAR_INDEX =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.INT);
 
-    // Path-derived orientation synced to the client.
     private static final EntityDataAccessor<Float> PATH_YAW =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
     private static final EntityDataAccessor<Float> PATH_PITCH =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
-    // Onboard HUD line name.
     private static final EntityDataAccessor<String> HUD_LINE =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.STRING);
 
@@ -63,58 +60,44 @@ public class MetroCarEntity extends Entity {
     private static final EntityDataAccessor<Boolean> HUD_WAITING =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // ARGB colour the HUD tints the line name with.
     private static final EntityDataAccessor<Integer> HUD_LINE_COLOR =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.INT);
 
-    // Stall text sent once the train ahead has moved off but the buffer hold still runs.
     public static final String STALL_CLEARED = "cleared";
 
-    // Block of the train this one is stalled behind, as "x, y, z", or empty when it is not stalled.
     private static final EntityDataAccessor<String> HUD_STALL =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.STRING);
 
-    // True while the train is braking into a station.
     private static final EntityDataAccessor<Boolean> HUD_ARRIVING =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // Cars in the whole train, synced so the client can tell when some are missing.
     private static final EntityDataAccessor<Integer> CAR_COUNT =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.INT);
 
-    // The train id as a string, synced so the client can group a train's cars.
     private static final EntityDataAccessor<String> CONSIST_ID =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.STRING);
 
-    // True for the furnace car of a train.
     private static final EntityDataAccessor<Boolean> FURNACE =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // True while the furnace car burns fuel.
     private static final EntityDataAccessor<Boolean> FURNACE_LIT =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // True on every car of a train whose furnace burns fuel, so the train glows.
     private static final EntityDataAccessor<Boolean> TRAIN_LIT =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // True when the car body faces against the path, after the train turned around.
     private static final EntityDataAccessor<Boolean> FLIPPED =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // Train speed in blocks per tick, for the speedometer.
     private static final EntityDataAccessor<Float> SPEED =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
-    // Top speed of the train in blocks per tick, from the server config, for the speedometer.
     private static final EntityDataAccessor<Float> MAX_SPEED =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
-    // True when the car shows its line colour instead of plain white.
     private static final EntityDataAccessor<Boolean> TINTED =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.BOOLEAN);
 
-    // Path position carried through the DataTracker, which the client drives the body from.
     private static final EntityDataAccessor<Float> POS_X =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
@@ -124,40 +107,25 @@ public class MetroCarEntity extends Entity {
     private static final EntityDataAccessor<Float> POS_Z =
         SynchedEntityData.defineId(MetroCarEntity.class, EntityDataSerializers.FLOAT);
 
-    // Previous tracked orientation for client-side interpolation.
     private float prevPathYaw;
     private float prevPathPitch;
 
-    // The arc seen on the client last tick.
     private float lastClientArc;
-    // Arc length the car is drawn at, smoothed against uneven server updates.
     private double shownArc = Double.NaN;
-    // Smoothed per-tick arc advance used to carry the car between server updates.
     private double shownStep;
-    // Last synced position the smoother saw.
     private Vec3 seenPos;
-    // Unit direction of travel at the last synced position.
     private Vec3 travelDir = Vec3.ZERO;
-    // Share of the arc error corrected on each server update.
     private static final double SMOOTH_POSITION = 0.5;
-    // Share of the arc error folded into the per-tick advance on each server update.
     private static final double SMOOTH_STEP = 0.25;
-    // Ticks the car keeps coasting without a server update before it holds still.
     private static final int COAST_TICKS = 3;
-    // Furthest the drawn car may sit from the synced position along the track.
     private static final double MAX_LEAD = 0.75;
-    // Ticks since the last server update.
     private int staleTicks;
-    // Synced arc length at the last server update the smoother saw.
     private double lastSmoothedArc;
 
-    // An arc step larger than this between ticks snaps the car to its new pose.
     private static final float ARC_DISCONTINUITY = 8.0f;
 
-    // The id of the train this car is a view of.
     private UUID consistId = UUID.randomUUID();
 
-    // The rail and heading an older version saved, read only to migrate the car into a saved train.
     private BlockPos pathOrigin;
 
     private Direction pathInitialDir;
@@ -197,14 +165,12 @@ public class MetroCarEntity extends Entity {
         builder.define(POS_Z, 0.0f);
     }
 
-    // Publishes this tick's path position onto the DataTracker.
     public void setTrackedPos(double x, double y, double z) {
         this.entityData.set(POS_X, (float) x);
         this.entityData.set(POS_Y, (float) y);
         this.entityData.set(POS_Z, (float) z);
     }
 
-    // True once the server has published a path position, so the car is never pulled toward the origin before it arrives.
     private boolean hasTrackedPos() {
         return this.entityData.get(POS_X) != 0.0f || this.entityData.get(POS_Y) != 0.0f || this.entityData.get(POS_Z) != 0.0f;
     }
@@ -213,7 +179,6 @@ public class MetroCarEntity extends Entity {
         return new Vec3(this.entityData.get(POS_X), this.entityData.get(POS_Y), this.entityData.get(POS_Z));
     }
 
-    // Mirrors the synced train id onto the client.
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
         super.onSyncedDataUpdated(data);
@@ -261,7 +226,6 @@ public class MetroCarEntity extends Entity {
         return this.entityData.get(HUD_ARRIVING);
     }
 
-    // Sets the shared onboard readout.
     public void setHudInfo(String line, String direction, String nextStation, boolean waiting, int lineColor, boolean arriving) {
         if (!this.entityData.get(HUD_LINE).equals(line)) {
             this.entityData.set(HUD_LINE, line);
@@ -339,7 +303,6 @@ public class MetroCarEntity extends Entity {
         }
     }
 
-    // Train speed in blocks per tick.
     public float getSpeed() {
         return this.entityData.get(SPEED);
     }
@@ -350,7 +313,6 @@ public class MetroCarEntity extends Entity {
         }
     }
 
-    // Top speed of the train in blocks per tick.
     public float getMaxSpeed() {
         return this.entityData.get(MAX_SPEED);
     }
@@ -395,7 +357,6 @@ public class MetroCarEntity extends Entity {
         this.entityData.set(PATH_PITCH, value);
     }
 
-    // Interpolated orientation for rendering, snapping across a jump too large to be motion.
     public float getLerpedPathYaw(float tickDelta) {
         float target = this.getPathYaw();
         if (Math.abs(Mth.degreesDifference(this.prevPathYaw, target)) > 135.0f) {
@@ -408,47 +369,30 @@ public class MetroCarEntity extends Entity {
         return Mth.lerp(tickDelta, this.prevPathPitch, this.getPathPitch());
     }
 
-    // Height of the chimney top above the car origin.
     private static final double CHIMNEY_TOP = 1.5;
-    // One-in-N chance of a smoke puff per tick.
     private static final int CHIMNEY_SMOKE_ODDS = 4;
-    // Upward speed of a smoke puff.
     private static final double CHIMNEY_SMOKE_RISE = 0.03;
 
-    // Friction per block per tick of speed lost, so a normal station brake grinds at about a third.
     private static final double BRAKE_GRIND = 3.0;
-    // Speed lost per tick that counts as a full brake to the ear, and the speed below which its sound fades.
     private static final double FULL_BRAKE = 0.03;
     private static final double BRAKE_FADE_SPEED = 0.1;
-    // Friction of a full curve on the outer wheels, and the share of it the inner wheels feel.
     private static final double CURVE_GRIND = 0.5;
     private static final double INNER_SHARE = 0.35;
-    // Degrees turned in one tick that count as a full curve or a full change of slope.
     private static final double FULL_BEND = 45.0;
-    // Friction of the knock where the track changes slope.
     private static final double CREST_GRIND = 0.25;
-    // Speed in blocks per tick at which full friction throws one spark per wheel per tick.
     private static final double GRIND_SPEED = 1.5;
-    // Speed in blocks per tick below which the wheels throw no sparks.
     private static final double GRIND_MIN_SPEED = 0.15;
-    // Share of the wheel heat a still car keeps each tick, less the faster it moves, and the heat below which a wheel is cold.
     private static final double HEAT_KEPT = 0.75;
     private static final double HEAT_CUTOFF = 0.02;
-    // Where the wheels meet the rail, from the car origin.
     private static final double WHEEL_SIDE = 0.55;
     private static final double WHEEL_HEIGHT = 0.15;
     private static final double WHEEL_END = 0.4;
-    // Speed sparks leave the wheel at, outward and upward.
     private static final double SPARK_OUT = 0.5;
     private static final double SPARK_UP = 0.49;
-    // Share of the car's own motion the sparks keep.
     private static final double SPARK_CARRY = 0.75;
-    // Sparks each wheel on the left and right throws per tick.
     private double leftHeat;
     private double rightHeat;
-    // How hard the brakes sound, from 0 to 1.
     private double brakeGrind;
-    // Speed the client saw last tick.
     private float lastSpeed;
 
     @Override
@@ -465,7 +409,6 @@ public class MetroCarEntity extends Entity {
         this.prevPathPitch = this.getPathPitch();
     }
 
-    // Puffs campfire-style smoke from the chimney top while the furnace burns.
     private void emitSmoke() {
         if (!this.isFurnaceLit() || this.random.nextInt(CHIMNEY_SMOKE_ODDS) != 0) {
             return;
@@ -480,7 +423,6 @@ public class MetroCarEntity extends Entity {
             0.0);
     }
 
-    // Heats the wheels by how hard they grind on the rail this tick and throws sparks to match.
     private void emitSparks() {
         double speed = Math.max(this.lastSpeed, this.getSpeed());
         double lost = Math.max(0.0, this.lastSpeed - this.getSpeed());
@@ -503,34 +445,28 @@ public class MetroCarEntity extends Entity {
         spraySide(1, this.rightHeat, motion);
     }
 
-    // Heat of the hottest wheels, in sparks per wheel per tick.
     public double getGrindHeat() {
         return Math.max(this.leftHeat, this.rightHeat);
     }
 
-    // How hard the brakes sound, from 0 to 1, whatever the train's speed.
     public double getBrakeGrind() {
         return this.brakeGrind;
     }
 
-    // Where the hottest wheels touch the rail.
     public Vec3 getGrindPos() {
         int side = Double.compare(this.rightHeat, this.leftHeat);
         Vec3 across = Vec3.directionFromRotation(0.0f, this.getPathYaw() + 90.0f);
         return this.position().add(across.scale(side * WHEEL_SIDE)).add(0.0, WHEEL_HEIGHT, 0.0);
     }
 
-    // Share of a full bend that a change of angle in one tick makes.
     private static double bend(float degrees) {
         return Math.min(1.0, Math.abs(degrees) / FULL_BEND);
     }
 
-    // Friction from the track changing slope, none along a steady climb or descent.
     private double slopeGrind() {
         return bend(this.getPathPitch() - this.prevPathPitch) * CREST_GRIND;
     }
 
-    // Sprays sparks outward from the two wheels on one side, spread along the track covered this tick.
     private void spraySide(int side, double heat, Vec3 motion) {
         if (heat < HEAT_CUTOFF) {
             return;
@@ -561,7 +497,6 @@ public class MetroCarEntity extends Entity {
         }
     }
 
-    // Clears the interpolator and orientation baseline when the arc jumps.
     private void snapOnDiscontinuity() {
         float arc = this.getArcLength();
         if (Math.abs(arc - this.lastClientArc) > ARC_DISCONTINUITY) {
@@ -574,7 +509,6 @@ public class MetroCarEntity extends Entity {
         this.lastClientArc = arc;
     }
 
-    // Next drawn position: the synced position slid along the direction of travel by the smoothed arc offset.
     private Vec3 smoothedPos() {
         Vec3 target = trackedPos();
         double arc = this.getArcLength();
@@ -611,7 +545,6 @@ public class MetroCarEntity extends Entity {
         return target.add(this.travelDir.scale(lead));
     }
 
-    // Smooths the car's position between per-tick teleports.
     @Override
     protected InterpolationHandler createInterpolationHandler() {
         return LinearInterpolationHandler.create(this, 1);
@@ -652,7 +585,6 @@ public class MetroCarEntity extends Entity {
         return this.pathInitialDir;
     }
 
-    // True for the entities the saved train spawns, false for cars an older version saved.
     public boolean isView() {
         return this.spawnedView;
     }
@@ -683,7 +615,6 @@ public class MetroCarEntity extends Entity {
         this.pathInitialDir = parseHorizontalDir(view.getStringOr("PathInitialDir", ""));
     }
 
-    // The horizontal direction a saved name spells, or null.
     private static Direction parseHorizontalDir(String name) {
         return switch (name) {
             case "north" -> Direction.NORTH;
@@ -698,7 +629,6 @@ public class MetroCarEntity extends Entity {
     protected void addAdditionalSaveData(ValueOutput view) {
     }
 
-    // Never saved with the chunk or a rider.
     @Override
     public boolean shouldBeSaved() {
         return false;
@@ -709,7 +639,6 @@ public class MetroCarEntity extends Entity {
         return false;
     }
 
-    // Seat slots as {forward, lateral} offsets in blocks, back row against the rear wall first.
     private static final double[][] SEAT_SLOTS = {
         {-0.3, 0.0},
         {-0.3, -0.3}, {-0.3, 0.3},
@@ -718,10 +647,8 @@ public class MetroCarEntity extends Entity {
     private static final int MAX_PASSENGERS = SEAT_SLOTS.length;
     private static final double SEAT_HEIGHT = 0.35;
 
-    // Most a rider sinks to keep their head under a low ceiling.
     private static final double MAX_DUCK = 0.3;
 
-    // Gap kept between a ducking rider's eyes and the ceiling.
     private static final double DUCK_CLEARANCE = 0.05;
 
     @Override
@@ -744,7 +671,12 @@ public class MetroCarEntity extends Entity {
         }
 
         boolean hop = player.getVehicle() instanceof MetroCarEntity && player.getVehicle() != this;
-        return player.startRiding(this, hop, false) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+
+        if (!player.startRiding(this, hop, false)) return InteractionResult.PASS;
+
+        if (player instanceof ServerPlayer rider) MetroAdvancements.METRO_BOARD.grant(rider);
+
+        return InteractionResult.SUCCESS;
     }
 
     public void putOffPassengers() {
@@ -782,7 +714,6 @@ public class MetroCarEntity extends Entity {
         return !this.isFurnace() && this.getPassengers().size() < MAX_PASSENGERS;
     }
 
-    // Seats each rider at a distinct slot rotated by the car's path heading and slope.
     @Override
     public Vec3 getPassengerRidingPosition(Entity passenger) {
         int index = this.getPassengers().indexOf(passenger);
@@ -790,7 +721,6 @@ public class MetroCarEntity extends Entity {
             index = 0;
         }
         double lateral = SEAT_SLOTS[index][1];
-        // Tilt the seat's forward offset and height with the car body on a slope.
         double pitchRad = Math.toRadians(this.isFlipped() ? -this.getPathPitch() : this.getPathPitch());
         double tiltSin = Math.sin(pitchRad);
         double tiltCos = Math.cos(pitchRad);
@@ -806,7 +736,6 @@ public class MetroCarEntity extends Entity {
         return seat.subtract(0.0, duck(seat, passenger), 0.0);
     }
 
-    // How far a rider sinks so the eye box, which spans neighbouring columns on turns, clears a ceiling a little above them, or 0.
     private double duck(Vec3 seat, Entity passenger) {
         double eye = seat.y + passenger.getEyeHeight();
         double half = passenger.getBbWidth() * 0.4;
@@ -830,7 +759,6 @@ public class MetroCarEntity extends Entity {
         return duck <= MAX_DUCK ? duck : 0.0;
     }
 
-    // Heading the seats face, which stays with the car body when the train turns around.
     public float getSeatYaw() {
         return this.getPathYaw() + (this.isFlipped() ? 180.0f : 0.0f);
     }
@@ -846,7 +774,6 @@ public class MetroCarEntity extends Entity {
         clampRotation(passenger);
     }
 
-    // Turns the rider's body to the seat heading and leaves the camera free to look all the way round.
     private void clampRotation(Entity passenger) {
         passenger.setYBodyRot(this.getSeatYaw());
     }
@@ -856,7 +783,6 @@ public class MetroCarEntity extends Entity {
         return true;
     }
 
-    // Lets the attack raycast hit the car.
     @Override
     public boolean isPickable() {
         return !this.isRemoved();

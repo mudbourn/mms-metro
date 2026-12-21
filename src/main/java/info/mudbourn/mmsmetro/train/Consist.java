@@ -42,59 +42,41 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-// One train as saved data: the lead advances by arc-length along a baked path, stops and dwells at each station, and followers trail at a fixed spacing; car entities are views of it.
 public final class Consist {
 
-    // Arc distance between neighbouring cars that seats each rear link on the next car's front hook, leaving a 1 pixel body gap.
     public static final double CAR_SPACING = 23.0 / 16.0;
 
-    // Share of the top speed a train with one blast furnace reaches.
     private static final double SINGLE_FURNACE_SPEED = 0.7;
 
-    // Candidate gaps tried when seating a follower's front hook on the car ahead.
     private static final int HOOK_STEPS = 24;
 
     private enum Phase { RUNNING, DWELLING }
 
-    // How far ahead, in blocks, a train watches for a junction it may have to yield at.
     private static final double JUNCTION_SCAN = 48.0;
 
-    // Distance, in blocks, a yielding train stops short of the junction node.
     private static final double JUNCTION_YIELD_GAP = 2.0;
 
-    // Ticks the train holds after sounding its departure horn before it pulls out.
     private static final int DEPART_DELAY_TICKS = 60;
 
-    // Fixed hold served when caught behind a train, in ticks.
     private static final int BUFFER_HOLD_TICKS = 200;
 
-    // Shortest gap between two collision alerts from one train.
     private static final long COLLISION_ALERT_TICKS = 1200L;
 
-    // Ticks a train may stand held before operators hear of it, long enough for a full queue at a terminus to clear.
     private static final int BLOCKAGE_TICKS = 2400;
 
-    // Most trains followed when looking for a ring of trains blocking each other.
     private static final int BLOCKER_CHAIN = 64;
 
-    // Wait reason of a train held by the one ahead of it.
     private static final String BEHIND_TRAIN = "behind a train";
 
-    // Wait reason of a train giving way at a junction.
     private static final String YIELDING = "yielding at a junction";
 
-    // Slack, in blocks, added to the blocker scan window.
     private static final double BLOCKER_REACH_MARGIN = 4.0;
 
-    // Upper bound on stops walked when predicting visits.
     private static final int VISIT_SEARCH_STOPS = 64;
 
-    // Distance, in blocks, within which a station counts as the one a dwelling train stands at.
     private static final double STATION_REACH = 1.5;
-    // Blocks past the end of the track the train brakes toward, so it still rolls when it hits the end.
     private static final double DEAD_END_OVERRUN = 1.5;
 
-    // Blocks after leaving a station during which a stop at the same block counts as calling there twice.
     private static final double SERVED_REACH = 3.0;
 
     private static final double RETURN_DISTANCE = 48.0;
@@ -105,28 +87,20 @@ public final class Consist {
 
     private static final int SIGNAL_MARGIN = 20;
 
-    // Blocks from a terminus within which an inbound train makes a departure skip its spacing hold.
     private static final double INBOUND_REACH = 64.0;
 
-    // Ticks between a dwelling train's fuel checks at its station.
     private static final int STATION_REFUEL_INTERVAL = 10;
 
-    // Top speed in blocks per tick of a train pushed by hand.
     private static final double MANUAL_MAX_SPEED = 0.1;
 
-    // Speed gained per tick while the driver holds forward or back.
     private static final double MANUAL_ACCELERATION = 0.01;
 
-    // Speed lost per tick while a pushed train coasts without input.
     private static final double MANUAL_FRICTION = 0.004;
 
-    // Blocks before the end of the path at which a pushed train looks for track beyond it.
     private static final double EXTEND_MARGIN = 12.0;
 
-    // Ticks to wait after a failed look for more track before trying again.
     private static final int EXTEND_RETRY_TICKS = 40;
 
-    // Blocks the rebuilt path starts behind the tail, so the whole train stays on it.
     private static final double EXTEND_RUN_UP = 1.5;
 
     private final UUID id;
@@ -143,19 +117,14 @@ public final class Consist {
 
     private MetroCarEntity[] views;
 
-    // Chunk radius the car entity type is tracked within, matching its registered max tracking range.
     private static final int TRACKING_CHUNKS = 10;
 
-    // Why the train is standing still this tick, or empty when it is moving or dwelling normally.
     private String waitReason = "";
 
-    // True while a dwell has been extended because the track ahead is occupied.
     private boolean heldAtPlatform;
 
-    // Consecutive ticks the train has stood waiting for the same kind of hold.
     private int stuckTicks;
 
-    // Ticks left before a scheduled redraw fires, or zero when none is due.
     private int redrawIn;
 
     private boolean lost;
@@ -168,10 +137,8 @@ public final class Consist {
 
     private Phase phase = Phase.RUNNING;
 
-    // Block of the station the train last departed, so a rebound or rebaked stop beside it is not called again.
     private BlockPos lastServed;
 
-    // Blocks run since leaving the last served station.
     private double sinceServed;
 
     private int dwellTimer;
@@ -210,25 +177,19 @@ public final class Consist {
 
     private long lastCollisionAlert = -COLLISION_ALERT_TICKS;
 
-    // Ticks between track scans while the train stands held behind a train or at a junction; staggered by id so held trains spread their scans.
     private static final int IDLE_SCAN_TICKS = 5;
     private double heldBlockerArc = Double.POSITIVE_INFINITY;
     private double heldJunctionArc = Double.POSITIVE_INFINITY;
     private double heldAtArc = Double.NaN;
 
-    // True once the train this one is buffered behind has moved off during the current hold.
     private boolean blockageCleared;
 
-    // The train found blocking the track ahead by the last headway check, or null when the line was clear.
     private Consist blocker;
 
-    // Arc on this path of the blocking car found by the last headway check.
     private double blockerCarArc = Double.POSITIVE_INFINITY;
 
-    // Rail of the junction this train holds at until the single track to its terminus is free, or null.
     private BlockPos throatHold;
 
-    // True while the train backs out of a terminus throat to let a departing train pass.
     private boolean backingOut;
 
     private String currentLine = "";
@@ -239,40 +200,28 @@ public final class Consist {
 
     private String announcement = "";
 
-    // True when the train has a furnace car.
     private boolean furnaces;
 
-    // True when the train has a furnace car at both ends, false when it has only one.
     private boolean tailFurnace;
 
-    // True once the train depends on a furnace car; trains from before furnace cars never are, so they always run.
     private boolean gated;
 
-    // True when the train was bought with a wrench in survival, so breaking it returns its parts.
     private boolean paid;
 
-    // Player who placed the train with a wrench, or null for a command train that only operators pilot.
     private UUID owner;
 
-    // The circulation block that released the train, or null.
     private BlockPos depot;
 
-    // True when the car bodies face against the path, toggled by each turn-around so cars never spin.
     private boolean flipped;
 
-    // Blast furnaces the train was bought with, handed back when the whole train is broken.
     private int furnaceCost;
 
-    // Fuel left in the furnace car in ticks.
     private int fuel;
 
-    // The furnace switch shared by both ends, set by refuelling and by the toggles.
     private boolean lit;
 
-    // Signed speed in blocks per tick of a train pushed by hand, positive toward the head.
     private double manualSpeed;
 
-    // Ticks left before a pushed train looks again for track beyond the end of its path.
     private int extendCooldown;
 
     public Consist(UUID id, MetroConfig config, RailPath path, double initialHeadArc, int carCount) {
@@ -287,7 +236,6 @@ public final class Consist {
         adoptIdentityFromNextStation();
     }
 
-    // Binds the train to the world and state it runs in.
     void attach(ServerLevel world, MetroState state) {
         this.world = world;
         this.state = state;
@@ -313,7 +261,6 @@ public final class Consist {
         }
     }
 
-    // Fixes the readout for the leg the train is pulling out onto.
     private void applyDepartureDirection(PathStation departed) {
         if (departed != null && !departed.direction().isEmpty()) {
             this.currentDirection = departed.direction();
@@ -322,7 +269,6 @@ public final class Consist {
         applyTravelHeading();
     }
 
-    // Sets the readout from the station behind the train, as if it had just left there.
     private void refreshDirection() {
         List<PathStation> stations = this.path.stations();
         int behind = this.nextStationIndex - 1;
@@ -332,7 +278,6 @@ public final class Consist {
         applyDepartureDirection(behind >= 0 && behind < stations.size() ? stations.get(behind) : null);
     }
 
-    // Maps a DyeColor name to an opaque ARGB int, defaulting to white.
     private static int lineColorArgb(String name) {
         DyeColor dye = DyeColor.byName(name, DyeColor.WHITE);
         return 0xFF000000 | (dye.getTextureDiffuseColor() & 0xFFFFFF);
@@ -346,7 +291,6 @@ public final class Consist {
         return this.carCount;
     }
 
-    // Grows the train to at least this many cars.
     void ensureCars(int count) {
         if (count > this.carCount) {
             MetroCarEntity[] grown = new MetroCarEntity[count];
@@ -372,7 +316,6 @@ public final class Consist {
         return Math.abs(this.speed) + Math.abs(this.manualSpeed);
     }
 
-    // The line the train currently serves.
     public String lineName() {
         return this.currentLine;
     }
@@ -392,12 +335,10 @@ public final class Consist {
         return this.phase == Phase.DWELLING;
     }
 
-    // The direction label the train currently shows.
     public String directionName() {
         return this.currentDirection;
     }
 
-    // Length of the whole train along the track.
     private double trainLength() {
         return this.carCount * CAR_SPACING;
     }
@@ -406,7 +347,6 @@ public final class Consist {
         return this.path.sample(this.headArc).pos();
     }
 
-    // Squared distance from a point to the nearest car.
     double nearestCarSq(Vec3 point) {
         double best = Double.MAX_VALUE;
         for (int i = 0; i < this.carCount; i++) {
@@ -415,7 +355,6 @@ public final class Consist {
         return best;
     }
 
-    // True when any car sits within a box of the given half-size around a point.
     boolean anyCarWithin(Vec3 point, double clearance) {
         for (int i = 0; i < this.carCount; i++) {
             Vec3 pos = this.path.sample(carArc(i)).pos();
@@ -428,7 +367,6 @@ public final class Consist {
         return false;
     }
 
-    // One summary line for the list command.
     private int liveViews() {
         int live = 0;
         for (MetroCarEntity car : this.views) {
@@ -445,7 +383,6 @@ public final class Consist {
             + " " + summary();
     }
 
-    // describe() without the id and position, for chat lines that show those separately.
     public String summary() {
         return "line=" + (this.currentLine.isEmpty() ? "-" : this.currentLine)
             + " cars=" + liveViews() + "/" + this.carCount
@@ -470,23 +407,19 @@ public final class Consist {
         return !stations.isEmpty() && stations.get(0).through();
     }
 
-    // True when the train was paid for in survival.
     public boolean isPaid() {
         return this.paid;
     }
 
-    // Marks the train as paid for in survival with the blast furnaces it was built from.
     public void setPaid(int furnaceCost) {
         this.paid = true;
         this.furnaceCost = furnaceCost;
     }
 
-    // True when a player placed the train or owns the circulation block that released it.
     boolean hasOwner() {
         return this.owner != null;
     }
 
-    // Records the player who placed the train.
     public void setOwner(UUID owner) {
         this.owner = owner;
     }
@@ -503,69 +436,56 @@ public final class Consist {
         return this.yard;
     }
 
-    // Records the circulation block that released the train.
     void setDepot(BlockPos depot) {
         this.depot = depot;
     }
 
-    // The circulation block that released the train, or null.
     BlockPos depot() {
         return this.depot;
     }
 
-    // True when the player may take the train apart: a wrench-placed train, by its owner or any operator.
     public boolean canBreak(ServerPlayer player) {
         return this.owner != null && canPilot(player);
     }
 
-    // True when the player may switch or drive the train: its owner, or any operator.
     public boolean canPilot(ServerPlayer player) {
         return Commands.LEVEL_GAMEMASTERS.check(player.permissions())
             || (this.owner != null && this.owner.equals(player.getUUID()));
     }
 
-    // Blast furnaces handed back when the whole train is broken.
     public int furnaceCost() {
         return this.furnaceCost;
     }
 
-    // True when the train may move: it never needed a furnace, or its furnace is on and has fuel.
     public boolean isPowered() {
         return !this.gated || (this.furnaces && this.lit && this.fuel > 0);
     }
 
-    // Index of the pilot furnace car: the head, or the end of a one-furnace train that turned around and is pushed.
     public int pilotIndex() {
         return !this.tailFurnace && this.flipped ? this.carCount - 1 : 0;
     }
 
-    // Index of the car next to the pilot, whose rider drives the train.
     public int driverIndex() {
         return pilotIndex() == 0 ? 1 : pilotIndex() - 1;
     }
 
-    // True when the car at an index is a furnace car, the pilot or the tail furnace at the end.
     public boolean isFurnaceCar(int index) {
         return this.furnaces && (index == pilotIndex() || (this.tailFurnace && index == this.carCount - 1));
     }
 
-    // True when the car at an index is the burning furnace: the tail one, so its smoke trails behind the riders, or the only one.
     public boolean isBurningCar(int index) {
         return this.furnaces && index == (this.tailFurnace ? this.carCount - 1 : pilotIndex());
     }
 
-    // Top speed in blocks per tick, lower for a train with one blast furnace.
     private double topSpeed() {
         double top = this.config.speedPerTick();
         return this.furnaces && !this.tailFurnace ? top * SINGLE_FURNACE_SPEED : top;
     }
 
-    // True when the train stands still and unpowered, so its cars can be broken.
     public boolean isParked() {
         return !isPowered() && this.speed <= 1.0e-4;
     }
 
-    // Adds burn ticks up to the cap and switches the furnace on; false when it is already full.
     public boolean addFuel(int ticks) {
         if (!this.furnaces || this.fuel >= Fuel.CAP) {
             return false;
@@ -575,7 +495,6 @@ public final class Consist {
         return true;
     }
 
-    // Flips the furnace switch and returns the new state.
     public boolean toggleFurnace() {
         this.lit = !this.lit;
         playFromPilot(this.lit ? ModSounds.FURNACE_ON : ModSounds.FURNACE_OFF, 1.0f);
@@ -586,7 +505,6 @@ public final class Consist {
         return this.lit;
     }
 
-    // Fills the furnace to the cap without touching its switch.
     void fillFuel() {
         if (this.furnaces) {
             this.fuel = Fuel.CAP;
@@ -619,7 +537,6 @@ public final class Consist {
         return this.carCount == 0;
     }
 
-    // Tops the furnace car up from the station it dwells at: free from an infinite fuel station, else from fuel in the containers around it.
     private void refuelAtStation() {
         PathStation here = nextStation();
         if (here == null || this.fuel >= Fuel.CAP) {
@@ -643,7 +560,6 @@ public final class Consist {
         }
     }
 
-    // Burns fuel items out of a container until the furnace car is full.
     private void drawFuel(Container container) {
         boolean changed = false;
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
@@ -682,12 +598,16 @@ public final class Consist {
             tickDwell();
         } else {
             tickRunning();
+
+            RideMilestones.rode(
+                this.views,
+                this.speed
+            );
         }
         keepFinite(lastHead);
         this.stuckTicks = this.waitReason.isEmpty() ? 0 : this.stuckTicks + 1;
     }
 
-    // Puts the head back and stops the train if a tick left its arc or speed not a number.
     private void keepFinite(double lastHead) {
         if (!Double.isFinite(this.headArc)) {
             this.headArc = Double.isFinite(lastHead) ? lastHead : 0.0;
@@ -705,28 +625,23 @@ public final class Consist {
         }
     }
 
-    // Seconds the train has stood held by another train or a junction, 0 when it is not held.
     public int stuckSeconds() {
         return this.stuckTicks / 20;
     }
 
-    // What is holding the train, or empty when nothing is.
     public String waitReason() {
         return this.waitReason;
     }
 
-    // The block the lead car stands in.
     public BlockPos headBlock() {
         return BlockPos.containing(this.path.sample(this.headArc).pos());
     }
 
-    // Marks the train stopped because its track no longer exists.
     void markLost() {
         this.lost = true;
         this.speed = 0.0;
     }
 
-    // Moves the train onto a rebaked copy of its path, keeping the head on the same rail node.
     void rebased(RailPath old, RailPath fresh) {
         double mapped = fresh.arcMatching(old, this.headArc);
         if (Double.isNaN(mapped)) {
@@ -900,12 +815,10 @@ public final class Consist {
         }
     }
 
-    // True when the train crashes at the end of the track instead of turning around.
     private boolean crashesAtEnd() {
         return this.gated && this.furnaces && !this.path.isLoop();
     }
 
-    // Stops the train dead at a dead end with a harmless blast and tells the riders and the owner, or every operator for a command train.
     private void crash() {
         this.speed = 0.0;
         this.lit = false;
@@ -941,13 +854,11 @@ public final class Consist {
         MetroAlerts.toPlayers(told, MetroAlerts.Tag.DEAD_END, GlobalPos.of(this.world.dimension(), at), trainName() + ", emergency stop triggered.");
     }
 
-    // How alerts name this train: its short id and line.
     private String trainName() {
         return "Train " + this.id.toString().substring(0, 8)
             + (this.currentLine.isEmpty() ? "" : " (" + this.currentLine + ")");
     }
 
-    // True when the train ahead is the cause of a real blockage, not a queue that will clear or one another train reports.
     private boolean firstBehindBlockage() {
         Consist ahead = this.blocker;
         if (ahead == null || ahead.speed > 1.0e-4) {
@@ -962,7 +873,6 @@ public final class Consist {
         return !ahead.waitReason.equals(YIELDING) && this.stuckTicks >= BLOCKAGE_TICKS;
     }
 
-    // True when following each train to the one blocking it leads back here, so none of them can ever move.
     private boolean waitsOnItself() {
         Consist ahead = this.blocker;
         for (int i = 0; i < BLOCKER_CHAIN && ahead != null && ahead != this; i++) {
@@ -971,7 +881,6 @@ public final class Consist {
         return ahead == this;
     }
 
-    // Tells operators the train is held by a blockage, at most once a minute per train.
     private void alertCollision() {
         long now = this.world.getGameTime();
         if (now - this.lastCollisionAlert < COLLISION_ALERT_TICKS) {
@@ -982,13 +891,11 @@ public final class Consist {
             trainName() + " buffering until blockage is cleared.");
     }
 
-    // True when the train has served every station and is circling a loop back toward the first.
     private boolean wrappedTarget() {
         return this.path.isLoop() && !this.path.stations().isEmpty()
             && this.nextStationIndex >= this.path.stations().size();
     }
 
-    // Arc we must not pass because a train occupies the track ahead, or +infinity when the line is clear within our headway.
     private double blockingTrainHoldArc() {
         double scanEnd = Math.min(this.path.length(), this.headArc + this.config.headway + CAR_SPACING + topSpeed());
         double reach = Math.max(0.0, scanEnd - this.headArc) + BLOCKER_REACH_MARGIN;
@@ -1027,7 +934,6 @@ public final class Consist {
         return Math.max(this.headArc, nearestBlockerArc - gap);
     }
 
-    // Arc we must not pass because a higher-priority train is crossing a junction ahead of us, or +infinity when none is contested.
     private double junctionYieldArc() {
         double hold = Double.POSITIVE_INFINITY;
         for (PathJunction junction : this.path.junctions()) {
@@ -1042,14 +948,12 @@ public final class Consist {
         return hold;
     }
 
-    // Single track to a terminus: the junction it starts at and the arc it ends at.
     private record Throat(PathJunction junction, double end) {
         double arc() {
             return this.junction.arc();
         }
     }
 
-    // The last junction before the next terminus when the track past it is also the way back out, or null when there is none.
     private Throat terminusThroat() {
         PathStation terminus = null;
         List<PathStation> stations = this.path.stations();
@@ -1077,13 +981,11 @@ public final class Consist {
         return shared ? new Throat(throat, terminus.arc() + 0.5) : null;
     }
 
-    // How far ahead a terminus throat is watched, so a train at any speed can still brake before it.
     private double throatScan() {
         double braking = (this.speed * this.speed) / (2.0 * this.config.accelPerTick());
         return Math.max(JUNCTION_SCAN, braking + 2.0 * this.speed + JUNCTION_YIELD_GAP + BLOCKER_REACH_MARGIN);
     }
 
-    // Arc to hold at while another train is on the single track to our terminus, or +infinity when it is free.
     private double throatYieldArc() {
         this.throatHold = null;
         Throat throat = terminusThroat();
@@ -1094,7 +996,6 @@ public final class Consist {
         return Math.max(this.headArc, throat.arc() - JUNCTION_YIELD_GAP);
     }
 
-    // True when any other train has a car between the throat junction and the terminus.
     private boolean throatOccupied(Throat throat) {
         double reach = throat.end() - throat.arc() + CAR_SPACING;
         for (Consist other : this.state.grid().near(Vec3.atCenterOf(throat.junction().rail()), reach, this)) {
@@ -1107,7 +1008,6 @@ public final class Consist {
         return false;
     }
 
-    // True when one of our cars stands on the given path between two arcs.
     private boolean onTrackBetween(int car, RailPath track, double from, double to) {
         BlockPos at = BlockPos.containing(this.path.sample(carArc(car)).pos());
         for (double arc : track.arcsOnTrack(at)) {
@@ -1132,7 +1032,6 @@ public final class Consist {
         return false;
     }
 
-    // Backs the train out of a terminus throat when it stands nose to nose with a departing train; true when it took the tick.
     private boolean backOut() {
         if (!this.backingOut && !facingDeparture()) {
             return false;
@@ -1154,7 +1053,6 @@ public final class Consist {
         return true;
     }
 
-    // True when this train and the one ahead of it each wait for the other.
     private boolean facingDeparture() {
         return this.bufferHold > 0
             && this.blocker != null
@@ -1163,7 +1061,6 @@ public final class Consist {
             && this.state.hasTrain(this.blocker);
     }
 
-    // True when no train stands right behind the last car.
     private boolean trackBehindClear() {
         double tail = carArc(this.carCount - 1);
         double from = tail - 2.0 * CAR_SPACING;
@@ -1252,6 +1149,11 @@ public final class Consist {
     }
 
     private void arriveAt(PathStation station) {
+        RideMilestones.arrived(
+            this.views,
+            station
+        );
+
         SpeakerSound.play(this.world, station.speaker(), ModSounds.ARRIVAL);
         redrawIfUnseen();
         this.phase = Phase.DWELLING;
@@ -1417,7 +1319,6 @@ public final class Consist {
         return false;
     }
 
-    // The departing cue: the next stop's transfer if any, then the stay-seated warning.
     private String buildDepartAnnouncement() {
         PathStation next = nextStation();
         StringBuilder sb = new StringBuilder();
@@ -1583,7 +1484,6 @@ public final class Consist {
         return sameLine && !a.name().isEmpty() && a.name().equalsIgnoreCase(b.name());
     }
 
-    // True while the train waits at a terminus so departures from it stay an even share of the round trip apart.
     private boolean holdForInterval() {
         PathStation here = nextStation();
         if (here == null || trainInbound(here)) {
@@ -1613,18 +1513,15 @@ public final class Consist {
         return false;
     }
 
-    // Trains serving the same line as this one, itself included.
     private int trainsOnLine() {
         return Math.max(1, this.state.grid().onLine(this.currentLine));
     }
 
-    // True when the train runs around a loop, so car arcs wrap past the start of the path.
     private boolean onRing() {
         double back = this.path.loopStartArc();
         return this.path.isLoop() && this.path.length() > 0.0 && (back == 0.0 || this.ringCommitted);
     }
 
-    // Arc of one car, trailing the head and wrapping behind the loop seam once the train has committed to the ring.
     private double carArc(int index) {
         if (!arcCacheValid()) {
             this.arcCacheHead = this.headArc;
@@ -1641,7 +1538,6 @@ public final class Consist {
             this.arcCache[0] = this.headArc;
             this.arcCacheFilled = 1;
         }
-        // Each car trails the one ahead, so fill the walk once and reuse it until the head or path moves.
         while (this.arcCacheFilled <= index) {
             double ahead = this.arcCache[this.arcCacheFilled - 1];
             this.arcCache[this.arcCacheFilled] = ahead - hookSpacing(ahead);
@@ -1659,7 +1555,6 @@ public final class Consist {
                 && this.arcCacheRing == onRing();
     }
 
-    // Unwrapped car arcs for the current head, filled on demand by carArc.
     private double[] arcCache = new double[4];
     private int arcCacheFilled;
     private double arcCacheHead = Double.NaN;
@@ -1668,7 +1563,6 @@ public final class Consist {
     private double arcCacheLoopStart;
     private boolean arcCacheRing;
 
-    // Arc of one car when the head stands at the given arc.
     private double carArcFor(double head, int index) {
         double arc = head;
         for (int i = 0; i < index; i++) {
@@ -1677,10 +1571,8 @@ public final class Consist {
         return wrapArc(arc);
     }
 
-    // Arc gap behind a car at which the follower's front hook meets this car's rear hook, searched from half to a quarter over full spacing.
     private double hookSpacing(double arc) {
         Vec3 rearHook = hookPoint(wrapArc(arc), -1.0);
-        // On straight rail the hooks meet at full spacing, so no search is needed.
         if (hookPoint(wrapArc(arc - CAR_SPACING), 1.0).distanceToSqr(rearHook) < 1.0e-6) {
             return CAR_SPACING;
         }
@@ -1699,7 +1591,6 @@ public final class Consist {
         return best;
     }
 
-    // Hook of a car at an arc: half a spacing ahead along its heading and slope for the front, behind for the rear.
     private Vec3 hookPoint(double arc, double side) {
         PathPoint point = this.path.sample(arc);
         double yaw = Math.toRadians(point.yaw());
@@ -1709,7 +1600,6 @@ public final class Consist {
         return point.pos().add(-Math.sin(yaw) * flat, -Math.sin(pitch) * reach, Math.cos(yaw) * flat);
     }
 
-    // Arc folded behind the loop seam once the train has committed to the ring, else clamped at the path start.
     private double wrapArc(double arc) {
         double len = this.path.length();
         double back = this.path.loopStartArc();
@@ -1723,7 +1613,6 @@ public final class Consist {
         return Math.max(0.0, arc);
     }
 
-    // Block of the train this one stands stalled behind, as "x, y, z", or empty when it is not stalled.
     private String stallText() {
         boolean stalled = this.bufferHold > 0 || (this.heldAtPlatform && this.phase == Phase.DWELLING);
         if (!stalled || this.blocker == null) {
@@ -1736,7 +1625,6 @@ public final class Consist {
         return pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
     }
 
-    // Pushes the parked train by hand while its furnace is off; true when it took the tick.
     private boolean tickManual() {
         int input = driverInput();
         if (input == 0 && Math.abs(this.manualSpeed) <= 1.0e-4) {
@@ -1754,7 +1642,6 @@ public final class Consist {
         return true;
     }
 
-    // Forward or back input of the player riding the car next to the pilot: 1 toward the head, -1 toward the tail, 0 for none.
     private int driverInput() {
         int seat = driverIndex();
         if (!this.furnaces || seat < 0 || seat >= this.carCount || isFurnaceCar(seat)
@@ -1773,7 +1660,6 @@ public final class Consist {
         return 0;
     }
 
-    // Moves the head by the pushed speed, extending the path either way and stopping at the track end, another train or an unloaded chunk.
     private void pushHead() {
         abandonService();
         if (!this.path.isLoop() && this.extendCooldown == 0) {
@@ -1817,7 +1703,6 @@ public final class Consist {
         this.announcement = buildDepartAnnouncement();
     }
 
-    // True when another train has a car near the point the tail would reach.
     private boolean tailBlocked(Vec3 tail) {
         for (Consist other : this.state.grid().near(tail, CAR_SPACING, this)) {
             if (other != this && other.anyCarWithin(tail, CAR_SPACING)) {
@@ -1827,7 +1712,6 @@ public final class Consist {
         return false;
     }
 
-    // Keeps a pushed head on the path: wrapped around a loop, else held between the tail's start and the end.
     private double wrapOrClamp(double arc, double len) {
         double back = this.path.loopStartArc();
         if (this.path.isLoop() && arc >= len) {
@@ -1841,7 +1725,6 @@ public final class Consist {
         return Math.max(minHead, Math.min(len, arc));
     }
 
-    // Drops the running state a pushed train leaves behind, so powering on resumes service from where it stands.
     private void abandonService() {
         this.phase = Phase.RUNNING;
         this.lastServed = null;
@@ -1857,7 +1740,6 @@ public final class Consist {
         this.speed = 0.0;
     }
 
-    // Rebuilds the path from just behind the tail so it runs further than before; false when no longer track is baked from loaded chunks.
     private boolean extendPath() {
         double startArc = carArc(this.carCount - 1) - EXTEND_RUN_UP;
         if (startArc <= 0.0) {
@@ -1876,7 +1758,6 @@ public final class Consist {
         return true;
     }
 
-    // Rebuilds the path from further behind the tail by walking back from the head and then forward from the far end; false when no longer track is baked from loaded chunks.
     private boolean extendPathBack() {
         Direction back = Direction.fromYRot(this.path.sample(this.headArc).yaw()).getOpposite();
         RailPath behind = this.state.pathLoaded(new PathKey(this.path.nodeAt(this.headArc), back));
@@ -1897,7 +1778,6 @@ public final class Consist {
         return true;
     }
 
-    // Makes each car entity exist exactly where its chunk has entities loaded, and seats it on the path.
     public void syncViews() {
         PathStation next = nextStation();
         String nextName = next != null ? next.name() : "";
@@ -1954,14 +1834,12 @@ public final class Consist {
         }
     }
 
-    // Adds the chunk of every car to the set.
     void collectCarChunks(it.unimi.dsi.fastutil.longs.LongSet out) {
         for (int i = 0; i < this.carCount; i++) {
             out.add(ChunkPos.pack(BlockPos.containing(this.path.sample(carArc(i)).pos())));
         }
     }
 
-    // Spawns a car with its path position already published, so the spawn packet carries it.
     private MetroCarEntity spawnView(int index, PathPoint point, double arc) {
         MetroCarEntity car = new MetroCarEntity(ModEntities.METRO_CAR, this.world);
         car.markView();
@@ -1978,7 +1856,6 @@ public final class Consist {
         return this.world.addFreshEntity(car) ? car : null;
     }
 
-    // Removes a view, leaving any non-player rider standing where it is.
     private static void despawn(MetroCarEntity car) {
         dismountMobs(car);
         car.discard();
@@ -1992,7 +1869,6 @@ public final class Consist {
         }
     }
 
-    // Dismounts non-player riders from every view and removes the views.
     void despawnViews() {
         for (int i = 0; i < this.views.length; i++) {
             if (this.views[i] != null) {
@@ -2002,7 +1878,6 @@ public final class Consist {
         }
     }
 
-    // True when every car sits in a chunk within the given chunk distance of a position.
     boolean allCarsWithinChunks(Vec3 point, int chunks) {
         int px = BlockPos.containing(point).getX() >> 4;
         int pz = BlockPos.containing(point).getZ() >> 4;
@@ -2015,12 +1890,10 @@ public final class Consist {
         return true;
     }
 
-    // Schedules a redraw after the given number of ticks, keeping any sooner one.
     void scheduleRedraw(int ticks) {
         this.redrawIn = this.redrawIn > 0 ? Math.min(this.redrawIn, ticks) : ticks;
     }
 
-    // Counts down a scheduled redraw and fires it once due if a player is within the given chunk distance of a car.
     void tickRedraw(int chunks) {
         if (this.redrawIn <= 0 || --this.redrawIn > 0) {
             return;
@@ -2033,7 +1906,6 @@ public final class Consist {
         }
     }
 
-    // True when any car sits in a chunk within the given chunk distance of a position.
     boolean anyCarWithinChunks(Vec3 point, int chunks) {
         int px = BlockPos.containing(point).getX() >> 4;
         int pz = BlockPos.containing(point).getZ() >> 4;
@@ -2046,7 +1918,6 @@ public final class Consist {
         return false;
     }
 
-    // Drops every view without a player rider so the next sync respawns it.
     void redraw() {
         for (int i = 0; i < this.views.length; i++) {
             MetroCarEntity car = this.views[i];
@@ -2057,7 +1928,6 @@ public final class Consist {
         }
     }
 
-    // Dismounts non-player riders from every view, keeping the views.
     void dismountMobs() {
         for (MetroCarEntity car : this.views) {
             if (car != null) {
@@ -2066,7 +1936,6 @@ public final class Consist {
         }
     }
 
-    // Removes every live view.
     void discardViews() {
         for (int i = 0; i < this.views.length; i++) {
             if (this.views[i] != null) {
@@ -2076,13 +1945,11 @@ public final class Consist {
         }
     }
 
-    // Fires the arrival announcement for every bump the head advanced across this tick.
     private void fireCrossedBumps() {
         fireBumpsBetween(this.firedThroughArc, this.headArc);
         this.firedThroughArc = this.headArc;
     }
 
-    // Fires every bump whose arc lies in (from, to].
     private void fireBumpsBetween(double from, double to) {
         if (to <= from) {
             return;
@@ -2103,7 +1970,6 @@ public final class Consist {
         }
     }
 
-    // The approaching cue a bump announces, showing where the exits will be.
     private static String buildAnnouncement(PathBump bump) {
         String exit = bump.exitDirection();
         StringBuilder sb = new StringBuilder();
@@ -2118,7 +1984,6 @@ public final class Consist {
         return sb.toString();
     }
 
-    // Turns the train around onto the baked path leading back from its turn-around point, flipping the car order so a tail furnace becomes the pilot and a lone furnace pushes from the end.
     private boolean reverse(boolean keepDirection) {
         PathReverse turn = this.path.reverseAt(this.headArc);
         RailPath next = turn == null ? null : this.state.pathFor(turn.key());
@@ -2155,7 +2020,6 @@ public final class Consist {
         return true;
     }
 
-    // First station at or beyond an arc, so a stop on the loop seam is served each lap.
     private int firstStationAtOrAfter(double arc) {
         List<PathStation> stations = this.path.stations();
         for (int i = 0; i < stations.size(); i++) {
@@ -2179,7 +2043,6 @@ public final class Consist {
     public record Visit(double ticks, String direction, String terminal, boolean terminates, boolean atPlatform) {
     }
 
-    // Predicts the next calls at a station block by walking the route, timing each run from stop to stop with acceleration and braking, and counting dwells, loop laps and turn-arounds onto baked reverse paths.
     public List<Visit> upcomingVisits(BlockPos stationPos, int max) {
         return visits(station -> station.pos().equals(stationPos), max);
     }
@@ -2277,7 +2140,6 @@ public final class Consist {
         return visits;
     }
 
-    // Ticks to cover a distance from a starting speed and stop at its end, accelerating to top speed and braking at the configured rate.
     private double runTicks(double distance, double fromSpeed) {
         double accel = Math.max(1.0e-4, this.config.accelPerTick());
         double top = Math.max(1.0e-3, topSpeed());
@@ -2294,7 +2156,6 @@ public final class Consist {
         return (peak - v0) / accel + peak / accel;
     }
 
-    // The already-baked path a train turning around at an arc continues on, or null when none is held.
     private RailPath turnedPath(RailPath from, double arc) {
         PathReverse turn = from.reverseAt(arc);
         return turn == null || this.state == null ? null : this.state.bakedPath(turn.key());
@@ -2340,7 +2201,6 @@ public final class Consist {
         return best;
     }
 
-    // Ticks until the train pulls out of its current stop, 0 when it is not dwelling.
     public int ticksUntilDeparture() {
         if (this.phase != Phase.DWELLING) {
             return 0;
@@ -2348,12 +2208,10 @@ public final class Consist {
         return this.departing ? this.departTimer : Math.max(this.dwellTimer, this.holdTicks) + DEPART_DELAY_TICKS;
     }
 
-    // True while the train is running between stops rather than dwelling at one.
     boolean isRunning() {
         return this.phase == Phase.RUNNING;
     }
 
-    // Names of the stop the train is at or running to and the stop after it on its path, empty where there is none.
     String[] nextTwoStops() {
         List<PathStation> stations = this.path.stations();
         int i = this.nextStationIndex;
@@ -2388,7 +2246,6 @@ public final class Consist {
         redrawIfUnseen();
     }
 
-    // Plays a sound bound to the pilot car so it travels with the train, falling back to the lead position when the car is not spawned.
     private void playFromPilot(SoundEvent sound, float volume) {
         MetroCarEntity pilot = this.views.length > 0 ? this.views[0] : null;
         if (pilot == null || pilot.isRemoved()) {
@@ -2400,7 +2257,6 @@ public final class Consist {
         redrawIfUnseen();
     }
 
-    // Redraws the train when a player is not tracking a live car that sits within both the simulation and tracking distance of them.
     private void redrawIfUnseen() {
         int chunks = Math.min(this.world.getServer().getPlayerList().getSimulationDistance(), TRACKING_CHUNKS);
         for (ServerPlayer player : this.world.players()) {
@@ -2419,7 +2275,6 @@ public final class Consist {
         }
     }
 
-    // Serializes the train's motion and display state.
     CompoundTag toNbt() {
         CompoundTag nbt = new CompoundTag();
         nbt.putString("Id", this.id.toString());
@@ -2469,7 +2324,6 @@ public final class Consist {
         return nbt;
     }
 
-    // Rebuilds a train from saved data on its baked path.
     static Consist fromNbt(CompoundTag nbt, UUID id, MetroConfig config, RailPath path) {
         Consist consist = new Consist(id, config, path, nbt.getDoubleOr("HeadArc", 0.0), nbt.getIntOr("Cars", 1));
         consist.lost = nbt.getBooleanOr("Lost", false);
@@ -2505,7 +2359,6 @@ public final class Consist {
         consist.owner = owner.isEmpty() ? null : UUID.fromString(owner);
         consist.depot = nbt.getLong("Depot").map(BlockPos::of).orElse(null);
         consist.flipped = nbt.getBooleanOr("Flipped", false);
-        // Trains paid for before the tail furnace existed carried one blast furnace.
         consist.furnaceCost = nbt.getIntOr("FurnaceCost", consist.paid ? 1 : 0);
         consist.fuel = nbt.getIntOr("Fuel", 0);
         consist.lit = nbt.getBooleanOr("Lit", false);

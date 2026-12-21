@@ -1,6 +1,7 @@
 {
   "mms_metro.name": "MMS Metro",
   "itemGroup.mms_metro.metro": "MMS Metro",
+  "stat.mms_metro.ride_one_cm": "Distance by Metro",
   "block.mms_metro.station_block": "Station",
   "block.mms_metro.speaker_block": "Station Speaker",
   "block.mms_metro.speed_bump": "Speed Bump",
