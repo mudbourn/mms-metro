@@ -38,6 +38,7 @@ dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    implementation "info.mudbourn:mms-render-common:${project.render_common_version}"
 
     // CC: Tweaked ships its API inside the mod jar, so one file serves compile and run.
     compileOnly files("libs/26.3/cc-tweaked-26.3-fabric-${project.cc_tweaked_version}.jar")

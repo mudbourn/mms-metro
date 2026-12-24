@@ -8,4 +8,7 @@ pluginManagement {
     }
 }
 
+def siblingRoot = providers.gradleProperty('mmsSiblingRoot').getOrElse('..')
+includeBuild "$siblingRoot/mms-render-common"
+
 rootProject.name = 'mms-metro'

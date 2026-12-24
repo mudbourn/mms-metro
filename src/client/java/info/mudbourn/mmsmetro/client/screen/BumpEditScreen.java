@@ -1,79 +1,57 @@
 package info.mudbourn.mmsmetro.client.screen;
 
 import info.mudbourn.mmsmetro.network.MetroNetworking;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
-import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.screens.Screen;
+import info.mudbourn.mmsrendercommon.client.panel.Dropdown;
+import info.mudbourn.mmsrendercommon.client.panel.RowList;
+import info.mudbourn.mmsrendercommon.client.panel.SettingRow;
 import net.minecraft.network.chat.Component;
-import java.util.ArrayList;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
-// The speed-bump editor: the station tether that binds the bump to one stop, picked from the stops reachable down the line.
-public class BumpEditScreen extends Screen {
-
-    private static final int FIELD_WIDTH = 220;
-    private static final int FIELD_HEIGHT = 20;
-
-    // Dropdown entry that clears the tether, leaving the bump inert.
-    private static final String NONE = "(none)";
-
+public class BumpEditScreen extends EditScreen {
     private final MetroNetworking.OpenBumpScreen data;
     private String stationKey;
 
     public BumpEditScreen(MetroNetworking.OpenBumpScreen data) {
-        super(Component.literal("Edit Speed Bump"));
+        super(Component.translatable("gui.mms_metro.bump.title"));
         this.data = data;
-        this.stationKey = data.stationKey();
+        stationKey = data.stationKey();
     }
 
     @Override
-    protected void init() {
-        int cx = this.width / 2;
-        int top = this.height / 2 - 20;
-
-        int titleWidth = this.font.width(this.title);
-        this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 34, titleWidth, 9,
-            this.title, this.font));
-        this.addRenderableWidget(new StringWidget(cx - FIELD_WIDTH / 2, top - 10, FIELD_WIDTH, 9,
-            Component.literal("Station tether"), this.font));
-        List<String> options = buildOptions();
-        String initial = this.stationKey.isEmpty() ? NONE : this.stationKey;
-        this.addRenderableWidget(CycleButton.builder((String s) -> Component.literal(s), initial)
-            .withValues(options)
-            .displayOnlyValue()
-            .create(cx - FIELD_WIDTH / 2, top, FIELD_WIDTH, FIELD_HEIGHT, Component.literal("Station tether"),
-                (button, value) -> this.stationKey = value.equals(NONE) ? "" : value));
-
-        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
-            .bounds(cx - FIELD_WIDTH / 2, top + 34, FIELD_WIDTH / 2 - 2, 20).build());
-        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
-            .bounds(cx + 2, top + 34, FIELD_WIDTH / 2 - 2, 20).build());
-    }
-
-    // The dropdown values: "(none)" first, then the reachable stops' keys, and the stored key when it is not among them so an unloaded target is not lost.
-    private List<String> buildOptions() {
-        List<String> options = new ArrayList<>();
-        options.add(NONE);
-        for (String key : this.data.stationKeys()) {
-            if (!options.contains(key)) {
-                options.add(key);
-            }
-        }
-        if (!this.stationKey.isEmpty() && !options.contains(this.stationKey)) {
-            options.add(this.stationKey);
-        }
-        return options;
-    }
-
-    private void save() {
-        ClientPlayNetworking.send(new MetroNetworking.BumpEdit(this.data.pos(), this.stationKey));
-        this.onClose();
+    protected List<RowList.Row> content() {
+        return List.of(new SettingRow(
+            Component.translatable("gui.mms_metro.bump.tether"),
+            Component.translatable("gui.mms_metro.bump.tether.detail"),
+            null,
+            new Dropdown<>(
+                this,
+                FIELD_WIDTH,
+                this::stationKeys,
+                () -> stationKey,
+                key -> key.isEmpty() ? Component.translatable("gui.mms_metro.bump.none") : Component.literal(key),
+                key -> stationKey = key
+            )
+        ));
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
+    protected CustomPacketPayload edit() {
+        return new MetroNetworking.BumpEdit(
+            data.pos(),
+            stationKey
+        );
+    }
+
+    private List<String> stationKeys() {
+        Set<String> keys = new LinkedHashSet<>();
+        keys.add("");
+        keys.addAll(data.stationKeys());
+        keys.add(data.stationKey());
+
+        return List.copyOf(keys);
     }
 }

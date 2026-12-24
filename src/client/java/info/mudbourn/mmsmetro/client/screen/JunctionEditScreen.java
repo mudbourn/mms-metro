@@ -5,215 +5,263 @@ import info.mudbourn.mmsmetro.block.entity.JunctionType;
 import info.mudbourn.mmsmetro.client.render.JunctionPreviewRenderer;
 import info.mudbourn.mmsmetro.client.render.JunctionRailModels;
 import info.mudbourn.mmsmetro.network.MetroNetworking;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import info.mudbourn.mmsrendercommon.client.panel.Dropdown;
+import info.mudbourn.mmsrendercommon.client.panel.HeaderRow;
+import info.mudbourn.mmsrendercommon.client.panel.LiveButton;
+import info.mudbourn.mmsrendercommon.client.panel.NavButton;
+import info.mudbourn.mmsrendercommon.client.panel.NavRow;
+import info.mudbourn.mmsrendercommon.client.panel.RowList;
+import info.mudbourn.mmsrendercommon.client.panel.SettingRow;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.StringWidget;
-import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-// The junction editor: a list of junction rails beside a preview of the picked one, drawn the way the player looks at it.
-public class JunctionEditScreen extends Screen {
+import java.util.ArrayList;
+import java.util.List;
 
-    private static final int PANEL_WIDTH = 270;
-    private static final int LIST_WIDTH = 124;
-    private static final int ROW_HEIGHT = 22;
-    private static final int BUTTON_HEIGHT = 20;
-    private static final int PREVIEW_LEFT = LIST_WIDTH + 8;
-    private static final int PREVIEW_WIDTH = PANEL_WIDTH - PREVIEW_LEFT;
+public class JunctionEditScreen extends EditScreen {
+    private static final int DIRECTION_WIDTH = 80;
+    private static final int PREVIEW_HEIGHT = 90;
     private static final int PREVIEW_BACKGROUND = 0xA0101010;
-    private static final int LABEL_COLOR = 0xFFFFFFFF;
+    private static final int LETTER_COLOR = 0xFFFFFFFF;
+    private static final List<Direction> HEADINGS = List.of(
+        Direction.NORTH,
+        Direction.EAST,
+        Direction.SOUTH,
+        Direction.WEST
+    );
 
     private final MetroNetworking.OpenJunctionScreen data;
     private final List<JunctionType> types;
-    // World direction at the top of the preview.
     private final Direction view;
     private JunctionType type;
     private Direction direction;
     private int yieldingHeadings;
-    private Button directionButton;
-    private MultiLineTextWidget description;
 
     public JunctionEditScreen(MetroNetworking.OpenJunctionScreen data) {
-        super(Component.literal("Edit Junction"));
+        super(Component.translatable("gui.mms_metro.junction.title"));
         this.data = data;
-        this.type = data.rail();
-        this.direction = data.direction();
-        this.yieldingHeadings = data.yieldingHeadings();
-        this.view = Minecraft.getInstance().player.getDirection();
-        this.types = new ArrayList<>(JunctionType.choices());
-        if (data.rail() == JunctionType.CUSTOM) {
-            this.types.add(JunctionType.CUSTOM);
+        type = data.rail();
+        direction = data.direction();
+        yieldingHeadings = data.yieldingHeadings();
+        view = Minecraft.getInstance().player.getDirection();
+        types = new ArrayList<>(JunctionType.choices());
+
+        if (type == JunctionType.CUSTOM) {
+            types.add(JunctionType.CUSTOM);
         }
     }
 
     @Override
-    protected void init() {
-        int left = left();
-        int top = top();
-        int titleWidth = this.font.width(this.title);
-        this.addRenderableWidget(new StringWidget((this.width - titleWidth) / 2, top - 14, titleWidth, 9, this.title, this.font));
-
-        for (int i = 0; i < this.types.size(); i++) {
-            JunctionType row = this.types.get(i);
-            Button button = Button.builder(Component.literal(row.label()), b -> {
-                this.type = row;
-                refresh();
-            }).bounds(left, top + i * ROW_HEIGHT, LIST_WIDTH, BUTTON_HEIGHT).build();
-            button.setOverrideRenderHighlightedSprite(() -> this.type == row || button.isHoveredOrFocused());
-            this.addRenderableWidget(button);
-        }
-
-        int listBottom = top + this.types.size() * ROW_HEIGHT;
-        this.directionButton = this.addRenderableWidget(Button.builder(Component.empty(), b -> {
-            this.direction = this.direction.getClockWise();
-            refresh();
-        }).bounds(left + PREVIEW_LEFT, listBottom - ROW_HEIGHT, PREVIEW_WIDTH, BUTTON_HEIGHT).build());
-
-        this.description = this.addRenderableWidget(
-            new MultiLineTextWidget(left, listBottom + 4, Component.empty(), this.font).setMaxWidth(PANEL_WIDTH));
-
-        addYieldButtons(
-            left,
-            listBottom + 28
-        );
-
-        int buttons = listBottom + 28 + ROW_HEIGHT;
-        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> save())
-            .bounds(left, buttons, PANEL_WIDTH / 2 - 2, BUTTON_HEIGHT).build());
-        this.addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> this.onClose())
-            .bounds(left + PANEL_WIDTH / 2 + 2, buttons, PANEL_WIDTH / 2 - 2, BUTTON_HEIGHT).build());
-        refresh();
-    }
-
-    private void addYieldButtons(
-        int left,
-        int y
-    ) {
-        Direction[] headings = {
-            Direction.NORTH,
-            Direction.EAST,
-            Direction.SOUTH,
-            Direction.WEST
-        };
-
-        int step = (PANEL_WIDTH + 2) / headings.length;
-
-        for (int i = 0; i < headings.length; i++) {
-            Direction heading = headings[i];
-
-            Button button = Button.builder(
-                yieldLabel(heading),
-                b -> {
-                    this.yieldingHeadings ^= JunctionBlockEntity.headingBit(heading);
-                    b.setMessage(yieldLabel(heading));
+    protected List<NavRow> navigation() {
+        return types.stream()
+            .map(option -> new NavRow(new NavButton(
+                Component.literal(option.label()),
+                FIELD_WIDTH,
+                false,
+                () -> option == type,
+                () -> {
+                    type = option;
+                    showRows(true);
                 }
-            ).bounds(
-                left + i * step,
-                y,
-                step - 2,
-                BUTTON_HEIGHT
-            ).tooltip(
-                Tooltip.create(Component.literal("Whether trains heading " + name(heading) + " give way to trains from other sides."))
-            ).build();
+            )))
+            .toList();
+    }
 
-            this.addRenderableWidget(button);
+    @Override
+    protected List<RowList.Row> content() {
+        List<RowList.Row> rows = new ArrayList<>();
+
+        rows.add(new PreviewRow());
+        rows.add(note(description()));
+
+        if (type.directional()) {
+            rows.add(row(
+                Component.translatable("gui.mms_metro.junction.direction"),
+                new Dropdown<>(
+                    this,
+                    DIRECTION_WIDTH,
+                    () -> HEADINGS,
+                    () -> direction,
+                    JunctionEditScreen::capitalName,
+                    heading -> {
+                        direction = heading;
+                        showRows(true);
+                    }
+                )
+            ));
         }
+
+        rows.add(new HeaderRow(Component.translatable("gui.mms_metro.junction.yield")));
+
+        for (Direction heading : HEADINGS) {
+            int bit = JunctionBlockEntity.headingBit(heading);
+
+            rows.add(new SettingRow(
+                Component.translatable(
+                    "gui.mms_metro.junction.yield.heading",
+                    name(heading)
+                ),
+                null,
+                Component.translatable(
+                    "gui.mms_metro.junction.yield.tooltip",
+                    name(heading)
+                ),
+                new LiveButton(
+                    TOGGLE_WIDTH,
+                    () -> Component.translatable((yieldingHeadings & bit) != 0
+                        ? "gui.mms_metro.junction.yield.yes"
+                        : "gui.mms_metro.junction.yield.no"),
+                    () -> yieldingHeadings ^= bit
+                )
+            ));
+        }
+
+        return rows;
     }
 
-    private Component yieldLabel(Direction heading) {
-        boolean yields = (this.yieldingHeadings & JunctionBlockEntity.headingBit(heading)) != 0;
-
-        return Component.literal(letter(heading) + name(heading).substring(1) + (yields ? ": yield" : ": go"));
+    @Override
+    protected CustomPacketPayload edit() {
+        return new MetroNetworking.JunctionEdit(
+            data.pos(),
+            type,
+            direction,
+            yieldingHeadings
+        );
     }
 
-    // Left edge of the panel.
-    private int left() {
-        return (this.width - PANEL_WIDTH) / 2;
-    }
+    private Component description() {
+        Component ahead = name(direction);
+        Component back = name(direction.getOpposite());
+        Component right = name(direction.getClockWise());
+        Component left = name(direction.getCounterClockWise());
 
-    private int top() {
-        return (this.height - this.types.size() * ROW_HEIGHT - 48 - ROW_HEIGHT) / 2 + 7;
-    }
-
-    // Updates the direction button and description for the picked rail.
-    private void refresh() {
-        this.directionButton.active = this.type.directional();
-        this.directionButton.setMessage(Component.literal(
-            this.type.directional() ? "Direction: " + name(this.direction) : "Same in every direction"));
-        this.description.setMessage(Component.literal(describe()));
-    }
-
-    // What trains do on the picked rail, in world directions.
-    private String describe() {
-        String ahead = name(this.direction);
-        String back = name(this.direction.getOpposite());
-        String right = name(this.direction.getClockWise());
-        String left = name(this.direction.getCounterClockWise());
-        return switch (this.type) {
-            case SPLIT_LEFT -> "Trains heading " + ahead + " turn " + left + ". Trains heading " + back + " go straight.";
-            case SPLIT_RIGHT -> "Trains heading " + ahead + " turn " + right + ". Trains heading " + back + " go straight.";
-            case MERGE_LEFT -> "Trains heading " + right + " turn " + ahead + ". Trains heading " + ahead + " go straight.";
-            case MERGE_RIGHT -> "Trains heading " + left + " turn " + ahead + ". Trains heading " + ahead + " go straight.";
-            case CROSSING -> "Every train goes straight.";
-            case FOLLOW -> "Trains follow the rail as it is laid.";
-            case CUSTOM -> "This junction has its own routes. Picking a rail replaces them.";
+        return switch (type) {
+            case SPLIT_LEFT -> split(
+                ahead,
+                left,
+                back
+            );
+            case SPLIT_RIGHT -> split(
+                ahead,
+                right,
+                back
+            );
+            case MERGE_LEFT -> split(
+                right,
+                ahead,
+                ahead
+            );
+            case MERGE_RIGHT -> split(
+                left,
+                ahead,
+                ahead
+            );
+            case CROSSING -> Component.translatable("gui.mms_metro.junction.crossing");
+            case FOLLOW -> Component.translatable("gui.mms_metro.junction.follow");
+            case CUSTOM -> Component.translatable("gui.mms_metro.junction.custom");
         };
     }
 
-    private static String name(Direction direction) {
-        return direction.getName();
+    private static Component split(Component turning, Component turned, Component straight) {
+        return Component.translatable(
+            "gui.mms_metro.junction.turns",
+            turning,
+            turned,
+            straight
+        );
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
-        int x = left() + PREVIEW_LEFT;
-        int y = top();
-        int height = (this.types.size() - 1) * ROW_HEIGHT - 2;
-        int centerX = x + PREVIEW_WIDTH / 2;
-        int centerY = y + height / 2;
-        graphics.fill(x, y, x + PREVIEW_WIDTH, y + height, PREVIEW_BACKGROUND);
+    private static Component name(Direction direction) {
+        return Component.translatable("gui.mms_metro.direction." + direction.getName());
+    }
 
-        BlockStateModel model = JunctionRailModels.model(this.type, JunctionRailModels.quartersBetween(this.view, this.direction));
-        if (model != null) {
-            JunctionPreviewRenderer.submit(graphics, model, centerX - height / 2, y, height);
+    private static Component capitalName(Direction direction) {
+        return Component.translatable("gui.mms_metro.direction." + direction.getName() + ".capital");
+    }
+
+    private static Component letter(Direction direction) {
+        return Component.translatable("gui.mms_metro.direction." + direction.getName() + ".letter");
+    }
+
+    private final class PreviewRow extends RowList.Row {
+        @Override
+        protected int measure(int width) {
+            return PREVIEW_HEIGHT;
         }
 
-        graphics.centeredText(this.font, letter(this.view), centerX, y + 3, LABEL_COLOR);
-        graphics.centeredText(this.font, letter(this.view.getOpposite()), centerX, y + height - 11, LABEL_COLOR);
-        graphics.centeredText(this.font, letter(this.view.getClockWise()), x + PREVIEW_WIDTH - 8, centerY - 4, LABEL_COLOR);
-        graphics.centeredText(this.font, letter(this.view.getCounterClockWise()), x + 8, centerY - 4, LABEL_COLOR);
-    }
+        @Override
+        protected void paint(
+            GuiGraphicsExtractor graphics,
+            int mouseX,
+            int mouseY,
+            boolean hovered
+        ) {
+            Font font = Minecraft.getInstance().font;
+            int top = getContentY();
+            int bottom = getContentBottom();
+            int size = bottom - top;
+            int centerX = (getContentX() + getContentRight()) / 2;
+            int centerY = (top + bottom) / 2;
+            int side = size / 2 + 12;
+            BlockStateModel model = JunctionRailModels.model(
+                type,
+                JunctionRailModels.quartersBetween(
+                    view,
+                    direction
+                )
+            );
 
-    // The compass letter of a direction.
-    private static String letter(Direction direction) {
-        return name(direction).substring(0, 1).toUpperCase(Locale.ROOT);
-    }
+            graphics.fill(
+                getContentX(),
+                top,
+                getContentRight(),
+                bottom,
+                PREVIEW_BACKGROUND
+            );
 
-    private void save() {
-        ClientPlayNetworking.send(
-            new MetroNetworking.JunctionEdit(
-                this.data.pos(),
-                this.type,
-                this.direction,
-                this.yieldingHeadings
-            )
-        );
+            if (model != null) {
+                JunctionPreviewRenderer.submit(
+                    graphics,
+                    model,
+                    centerX - size / 2,
+                    top,
+                    size
+                );
+            }
 
-        this.onClose();
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
+            graphics.centeredText(
+                font,
+                letter(view),
+                centerX,
+                top + 3,
+                LETTER_COLOR
+            );
+            graphics.centeredText(
+                font,
+                letter(view.getOpposite()),
+                centerX,
+                bottom - 11,
+                LETTER_COLOR
+            );
+            graphics.centeredText(
+                font,
+                letter(view.getClockWise()),
+                centerX + side,
+                centerY - 4,
+                LETTER_COLOR
+            );
+            graphics.centeredText(
+                font,
+                letter(view.getCounterClockWise()),
+                centerX - side,
+                centerY - 4,
+                LETTER_COLOR
+            );
+        }
     }
 }
